@@ -1,0 +1,27 @@
+// Service worker: mette in cache il gioco per avvii veloci e offline.
+// La mappa e i dati OSM passano sempre dalla rete.
+const CACHE = 'shg-v1';
+const SHELL = [
+  './', 'index.html', 'css/style.css', 'js/data.js', 'js/world.js', 'js/game.js',
+  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // rete prima, cache come riserva: così gli aggiornamenti arrivano subito
+  e.respondWith(
+    fetch(e.request).then(res => {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy));
+      return res;
+    }).catch(() => caches.match(e.request))
+  );
+});

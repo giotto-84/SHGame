@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1e3527">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SHGame">
+<title>SHGame</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="night"></div>
+<div id="hurt"></div>
+<div id="fade"></div>
+<div id="player"><span>🧍</span></div>
+<div id="floats"></div>
+
+<header id="hud">
+  <div class="stats">
+    <div class="st" id="st-hp" title="Salute"><i>❤️</i><span><b></b></span></div>
+    <div class="st" id="st-food" title="Fame"><i>🍖</i><span><b></b></span></div>
+    <div class="st" id="st-water" title="Sete"><i>💧</i><span><b></b></span></div>
+    <div class="st" id="st-energy" title="Energia"><i>⚡</i><span><b></b></span></div>
+  </div>
+  <div class="side">
+    <div id="clock"></div>
+    <button id="menuBtn" aria-label="Menu">☰</button>
+  </div>
+  <div id="netinfo" hidden>Carico la mappa reale…</div>
+</header>
+
+<div id="progress" hidden><b></b></div>
+<div id="toasts"></div>
+
+<div id="joy" aria-label="Levetta di movimento"><div id="knob"></div></div>
+<div id="controls">
+  <button id="act" hidden></button>
+  <nav id="bar">
+    <button data-open="inv">🎒<span>Zaino</span></button>
+    <button data-open="craft">🔨<span>Crea</span></button>
+    <button data-open="build">🏕️<span>Costruisci</span></button>
+  </nav>
+</div>
+
+<section id="sheet" hidden>
+  <div class="tabs">
+    <button data-tab="inv">Zaino</button>
+    <button data-tab="craft">Crea</button>
+    <button data-tab="build">Costruisci</button>
+    <button class="close" aria-label="Chiudi">✕</button>
+  </div>
+  <div class="body"></div>
+</section>
+
+<div id="modal" hidden><div class="box"></div></div>
+
+<div id="start">
+  <div class="card">
+    <div class="logo">🌲</div>
+    <h1>SHGame</h1>
+    <p class="sub">Sopravvivi sulla mappa del mondo reale. Raccogli, crea, costruisci.</p>
+    <button id="continue" class="primary" hidden></button>
+    <button id="useGps" class="primary">📍 Usa la mia posizione</button>
+    <p class="or">oppure inizia da un parco di una città</p>
+    <div id="cities"></div>
+    <p class="beta">Beta · giocatore singolo · salvataggio su questo dispositivo</p>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
