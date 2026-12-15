@@ -209,9 +209,11 @@
   }
   function makeMarker(e) {
     const d = defOf(e);
-    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}`;
+    const pic = art(e.type);
+    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}`;
+    const size = e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46;
     const m = L.marker([e.lat, e.lng], {
-      icon: L.divIcon({ className: cls, html: `<span>${d.icon}</span><i class="hp"><b></b></i>`, iconSize: [40, 40], iconAnchor: [20, 20] }),
+      icon: L.divIcon({ className: cls, html: `<span>${pic || d.icon}</span><i class="hp"><b></b></i>`, iconSize: [size, size], iconAnchor: [size / 2, size * 0.8] }),
       keyboard: false, riseOnHover: false,
     });
     m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); onEntityTap(e); });
@@ -404,7 +406,11 @@
   }
 
   // ---------- Azioni ----------
-  function cancelGather() { gather = null; $('#progress').hidden = true; }
+  function markWorking(e, on) {
+    const el = e && e.marker && e.marker.getElement();
+    if (el) el.classList.toggle('working', on);
+  }
+  function cancelGather() { if (gather) markWorking(gather.ent, false); gather = null; $('#progress').hidden = true; }
 
   function interact(e) {
     if (e.kind === 'node') {
@@ -470,6 +476,7 @@
     rottami: 'metal', rovine: 'stone', magazzino: 'bush', farmacia: 'bush' };
   function startGather(e, dur, done) {
     gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1 };
+    markWorking(e, true);
     $('#progress').hidden = false;
   }
   function catchAnimal(e) {
@@ -629,7 +636,17 @@
         if (!blocked(q)) { p = q; break; }
       }
       if (!p) return toast('Non c\'è spazio qui: spostati un po\'', 'warn');
-    } else if (blocked(p)) return toast('Troppo vicino a un\'altra struttura: spostati un po\'', 'warn');
+    } else if (blocked(p)) {
+      // cerca un posto libero intorno a te
+      p = null;
+      search: for (const r of [6, 9, 12]) {
+        for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) {
+          const q = offsetM(S.pos, Math.cos(facing + da) * r, Math.sin(facing + da) * r);
+          if (!blocked(q)) { p = q; break search; }
+        }
+      }
+      if (!p) return toast('Non c\'è spazio qui: spostati un po\'', 'warn');
+    }
     pay(d.cost);
     const s = { id: S.nextId++, type, lat: p.lat, lng: p.lng, t: now() };
     if (type === 'cassa') s.items = {};
@@ -1211,6 +1228,7 @@
   // ---------- Pannelli ----------
   function openSheet(tab) {
     const sh = $('#sheet');
+    if (sh.hidden || sh.dataset.tab !== tab) $('#sheet .body').scrollTop = 0;
     sh.hidden = false;
     sh.dataset.tab = tab;
     for (const b of document.querySelectorAll('#sheet .tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
@@ -1220,7 +1238,7 @@
   function closeSheet() { $('#sheet').hidden = true; }
   function costHtml(cost) {
     return Object.entries(cost).map(([k, n]) =>
-      `<span class="${has(k, n) ? 'ok' : 'no'}">${ITEMS[k].icon} ${n} <small>(hai ${S.inv[k] || 0})</small></span>`).join('');
+      `<span class="${has(k, n) ? 'ok' : 'no'}">${itemArt(k)} ${n} <small>(hai ${S.inv[k] || 0})</small></span>`).join('');
   }
   function renderSheet() {
     const sh = $('#sheet');
@@ -1235,7 +1253,7 @@
       body.innerHTML = head + '<div class="grid">' + ids.map(k => {
         const it = ITEMS[k];
         return `<div class="slot"><button class="drop" data-drop="${k}" aria-label="Butta ${it.name}">✕</button>` +
-          `<span class="ic">${it.icon}</span><span class="nm">${it.name}</span>` +
+          `<span class="ic">${itemArt(k)}</span><span class="nm">${it.name}</span>` +
           (DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${100 * durOf(k) / DURABILITY[k]}%"></b></i>` : '') +
           `<span class="ct">${it.tool ? (DURABILITY[k] ? `${durOf(k)}/${DURABILITY[k]} usi` : 'attrezzo') : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
           (it.use ? `<button data-use="${k}">${it.verb}</button>` : '') +
@@ -1260,7 +1278,7 @@
       const list = (inv, act) => {
         const ids = Object.keys(ITEMS).filter(k => inv[k] > 0);
         if (!ids.length) return '<p class="empty">Vuoto</p>';
-        return '<div class="grid">' + ids.map(k => `<div class="slot"><span class="ic">${ITEMS[k].icon}</span>` +
+        return '<div class="grid">' + ids.map(k => `<div class="slot"><span class="ic">${itemArt(k)}</span>` +
           `<span class="nm">${ITEMS[k].name}</span><span class="ct">×${inv[k]}</span>` +
           `<button data-${act}="${k}">${act === 'put' ? 'Metti' : 'Prendi'}</button></div>`).join('') + '</div>';
       };
@@ -1271,7 +1289,7 @@
       body.innerHTML = RECIPES.map(r => {
         const id = Object.keys(r.out)[0], it = ITEMS[id];
         const owned = r.once && has(id);
-        return `<div class="row" data-r="${r.id}"><span class="ic">${it.icon}</span><div class="mid"><b>${it.name}</b>` +
+        return `<div class="row" data-r="${r.id}"><span class="ic">${itemArt(id)}</span><div class="mid"><b>${it.name}</b>` +
           `<div class="cost">${costHtml(r.in)}</div>` +
           (r.needs ? `<div class="need" data-need="${r.needs}">Vicino a: ${STRUCTS[r.needs].icon} ${STRUCTS[r.needs].name}</div>` : '') +
           `</div><button data-craft="${r.id}" ${owned || !canPay(r.in) ? 'disabled' : ''}>${owned ? 'Ce l\'hai' : 'Crea'}</button></div>`;
@@ -1280,10 +1298,10 @@
     } else if (tab === 'build') {
       const near = S.structs.filter(s => dist(s, S.pos) < 30);
       body.innerHTML = Object.entries(STRUCTS).map(([k, d]) =>
-        `<div class="row"><span class="ic">${d.icon}</span><div class="mid"><b>${d.name}</b><div class="desc">${d.desc}</div>` +
+        `<div class="row"><span class="ic">${art(k) || d.icon}</span><div class="mid"><b>${d.name}</b><div class="desc">${d.desc}</div>` +
         `<div class="cost">${costHtml(d.cost)}</div></div><button data-build="${k}" ${canPay(d.cost) ? '' : 'disabled'}>Costruisci</button></div>`
       ).join('') + (near.length ? '<h3>Strutture qui vicino</h3>' + near.map(s =>
-        `<div class="row small"><span class="ic">${STRUCTS[s.type].icon}</span><div class="mid">${STRUCTS[s.type].name} · ${Math.round(dist(s, S.pos))} m</div>` +
+        `<div class="row small"><span class="ic">${art(s.type) || STRUCTS[s.type].icon}</span><div class="mid">${STRUCTS[s.type].name} · ${Math.round(dist(s, S.pos))} m</div>` +
         `<button class="ghost" data-demo="${s.id}">Smonta</button></div>`).join('') : '');
     }
   }
@@ -1486,6 +1504,9 @@
   }
 
   function boot() {
+    $('#player span').innerHTML = art('player');
+    const hud = { hp: art('heart'), food: art('i_carneCotta'), water: art('i_acqua'), energy: art('bolt') };
+    for (const k in hud) $(`#st-${k} i`).innerHTML = hud[k];
     setupJoystick();
     setupKeys();
     setupSheet();
