@@ -3,6 +3,14 @@
 Gioco survival in italiano che si gioca sulla vera mappa del mondo (OpenStreetMap).
 Funziona dal browser del telefono e si può installare sulla schermata Home.
 
+## Novità
+- Zaino a spazi, casse, 30+ missioni, suoni e vibrazione
+- Luoghi reali da esplorare (chiese, monumenti, negozi, farmacie, zone industriali) e meteo reale
+- Cervi, orsi, galline, pesca, pollaio, attrezzi che si consumano
+- Muri, trappole e assedi ogni 7 notti
+- Grafica disegnata (SVG) uguale su tutti i telefoni
+- Gioco online: account, salvataggio nel cloud, altri giocatori, strutture condivise, regali (vedi [ONLINE.md](ONLINE.md))
+
 ## Come si gioca
 - **Muoversi:** tocca un punto della mappa oppure usa la levetta in basso a sinistra (su PC: WASD / frecce).
 - **Raccogliere:** tocca alberi 🌳, rocce 🪨, erba 🌿, cespugli 🫐 e vene di ferro, oppure premi il pulsante arancione.
@@ -18,7 +26,8 @@ trovi più risorse. Altrove le risorse sono generate in modo casuale, ma sempre 
 ## Tecnica
 - HTML/CSS/JS puro, nessuna build. Mappa con [Leaflet](https://leafletjs.com) (inclusa in `vendor/`).
 - Mappe: tile di OpenStreetMap. Dati reali: Overpass API (in cache sul dispositivo).
-- Salvataggio in `localStorage` sul dispositivo (beta: nessun account, nessun online).
+- Salvataggio in `localStorage` sul dispositivo; online opzionale con Supabase (`js/config.js`, `supabase/schema.sql`).
+- Meteo: open-meteo.com. Suoni sintetizzati con Web Audio, grafica in SVG (`js/art.js`).
 - PWA: `manifest.webmanifest` + `sw.js` per installarla e avviarla velocemente.
 
 Per provarla in locale: `python3 -m http.server` nella cartella e apri `http://localhost:8000`.
@@ -27,5 +36,8 @@ Per provarla in locale: `python3 -m http.server` nella cartella e apri `http://l
 - `js/data.js` — oggetti, risorse, animali, ricette, strutture (bilanciamento del gioco)
 - `js/world.js` — generazione del mondo e dati reali da OpenStreetMap
 - `js/game.js` — ciclo di gioco, comandi, interfaccia, salvataggio
+- `js/art.js` — disegni SVG di mappa, personaggi e oggetti
+- `js/audio.js` — suoni e vibrazione
+- `js/online.js` — account, cloud, altri giocatori, regali
 
 Mappa © OpenStreetMap contributors.

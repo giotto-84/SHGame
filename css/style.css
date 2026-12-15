@@ -213,7 +213,7 @@ body.gps #controls { max-width: calc(100vw - 24px); }
 .empty, .note { color: #5b6a5f; font-size: 13px; }
 
 /* ---- finestre ---- */
-#modal { position: fixed; inset: 0; z-index: 950; background: rgba(10,20,14,.55); display: grid; place-items: center; padding: 20px; }
+#modal { position: fixed; inset: 0; z-index: 990; background: rgba(10,20,14,.55); display: grid; place-items: center; padding: 20px; }
 #modal[hidden] { display: none; }
 #modal .box { background: var(--sand); border-radius: 18px; padding: 18px; width: min(420px, 100%);
   max-height: calc(100dvh - 40px); overflow-y: auto; touch-action: pan-y; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
@@ -345,3 +345,23 @@ svg.art { display: block; width: 100%; height: 100%; overflow: visible; }
 .row .ic svg { width: 40px; height: 40px; }
 .cost svg.art { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; }
 .st i svg { width: 18px; height: 18px; }
+
+/* ---- online ---- */
+.other { display: grid; place-items: center; }
+.other span { width: 46px; height: 46px; display: block; filter: hue-rotate(160deg) saturate(1.3); }
+.other b {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  background: rgba(30,53,39,.88); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 8px;
+}
+.ent.remote { opacity: .75; }
+.ent.remote span { filter: saturate(.6) !important; }
+#onlineCount { font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; }
+body:not(.online) #onlineCount { display: none; }
+.field { display: block; font-size: 13px; font-weight: 700; margin: 8px 0; }
+.field input, .giftform select, .giftform input {
+  display: block; width: 100%; min-height: 44px; font: inherit; font-size: 16px; margin-top: 4px;
+  border: 1.5px solid rgba(0,0,0,.2); border-radius: 10px; padding: 0 12px; background: #fff; color: var(--ink);
+}
+.giftform { display: grid; grid-template-columns: 1fr 90px; gap: 8px; }
+#start .ghostlight { background: transparent; border: 1.5px solid rgba(255,255,255,.4); color: var(--sand); margin-top: 8px; }
+#start #cloudContinue[hidden], #start #continue[hidden] { display: none; }

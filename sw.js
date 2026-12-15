@@ -1,8 +1,8 @@
 // Service worker: mette in cache il gioco per avvii veloci e offline.
 // La mappa e i dati OSM passano sempre dalla rete.
-const CACHE = 'shg-v6';
+const CACHE = 'shg-v7';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/data.js', 'js/audio.js', 'js/art.js', 'js/world.js', 'js/game.js',
+  './', 'index.html', 'css/style.css', 'js/config.js', 'js/data.js', 'js/online.js', 'js/audio.js', 'js/art.js', 'js/world.js', 'js/game.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

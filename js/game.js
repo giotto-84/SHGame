@@ -58,8 +58,10 @@
     return s;
   }
   const inc = (obj, k, n = 1) => { obj[k] = (obj[k] || 0) + n; };
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function save() {
     if (!S) return;
+    S.savedAt = now();
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
   }
   function loadSave() {
@@ -210,7 +212,7 @@
   function makeMarker(e) {
     const d = defOf(e);
     const pic = art(e.type);
-    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}`;
+    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}`;
     const size = e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46;
     const m = L.marker([e.lat, e.lng], {
       icon: L.divIcon({ className: cls, html: `<span>${pic || d.icon}</span><i class="hp"><b></b></i>`, iconSize: [size, size], iconAnchor: [size / 2, size * 0.8] }),
@@ -336,6 +338,7 @@
   // ---------- Input ----------
   function onEntityTap(e) {
     if (isGone(e)) return;
+    if (e.remote) return toast(`${STRUCTS[e.type].name} di ${e.nick}`);
     if (S.gps && dist(e, S.pos) > GPS_RANGE) {
       toast(`Avvicinati: ${entName(e)} è a ${Math.round(dist(e, S.pos))} m`);
       return;
@@ -659,6 +662,7 @@
     ents.set(e.id, e);
     show(e, true);
     S.stats.built++;
+    if (ONLINE.user) ONLINE.shareStruct(s).catch(() => {});
     if (type === 'tenda') S.home = { lat: s.lat, lng: s.lng };
     toast(`Costruito: ${d.name} ${d.icon}`);
     if (small) renderSheet(); else closeSheet();
@@ -670,6 +674,7 @@
     const s = S.structs[i];
     if (s.items && Object.keys(s.items).length) return toast('Svuota la cassa prima di smontarla', 'warn');
     S.structs.splice(i, 1);
+    if (ONLINE.user) ONLINE.unshareStruct(s).catch(() => {});
     const e = ents.get('s' + id);
     if (e) { show(e, false); ents.delete(e.id); if (target === e) target = null; }
     const refund = {};
@@ -736,6 +741,7 @@
     if (dist(s, S.pos) < 40) SFX.play('chop');
     if (s.hp <= 0) {
       S.structs.splice(S.structs.indexOf(s), 1);
+      if (ONLINE.user) ONLINE.unshareStruct(s).catch(() => {});
       if (e) { show(e, false); ents.delete(e.id); }
       toast(`${STRUCTS[s.type].name} è stato distrutto!`, 'warn');
     }
@@ -929,6 +935,7 @@
     weatherTick(dt);
     fishTick(dt);
     dayNightEvents();
+    onlineTick(dt);
 
     if (S.hp <= 0) die();
   }
@@ -1159,7 +1166,7 @@
     let best = null, bs = Infinity;
     const range = S.gps ? GPS_RANGE : 25;
     for (const e of ents.values()) {
-      if (!e.marker || isGone(e)) continue;
+      if (!e.marker || isGone(e) || e.remote) continue;
       const d = dist(e, S.pos);
       if (d > range) continue;
       let score = d;
@@ -1354,6 +1361,178 @@
     $('#fishbox button').addEventListener('click', pullFish);
   }
 
+  // ---------- Online ----------
+  const others = new Map();   // id -> { marker, data }
+  let onlineInit = false, remoteT = 0, giftT = 5, posT = 0;
+  function initOnline() {
+    if (onlineInit) return;
+    onlineInit = true;
+    ONLINE.init({
+      onLogin: async p => {
+        document.body.classList.add('online');
+        toast(`☁️ Collegato come ${p.nick}`);
+        if (!S) return showCloudOnStart();
+        await cloudCheck();
+        ONLINE.syncStructs(S.structs).catch(() => {});
+        ONLINE.autoSave(() => S);
+        remoteT = 0;
+      },
+      onLogout: () => {
+        document.body.classList.remove('online');
+        renderOthers([]);
+        clearRemote();
+        toast('Sei uscito dal gioco online');
+      },
+      onOthers: list => renderOthers(list),
+    });
+  }
+  async function cloudCheck() {
+    try {
+      const c = await ONLINE.fetchSave();
+      if (!c || !c.data) { await ONLINE.pushSave(S, true); return; }
+      const cloudAt = c.data.savedAt || 0, localAt = S.savedAt || 0;
+      if (Math.abs(cloudAt - localAt) < 5000) return;
+      modal(`<h2>Quale partita vuoi usare?</h2>
+        <p>Nel cloud c'è una partita al <b>giorno ${c.day}</b>${cloudAt > localAt ? ' (più recente)' : ''}.
+        Su questo telefono sei al <b>giorno ${S.day}</b>${localAt > cloudAt ? ' (più recente)' : ''}.</p>
+        <p class="note">Quella che non scegli verrà sostituita.</p>`,
+        [['Questo telefono', () => ONLINE.pushSave(S, true)], ['Cloud', () => {
+          try { localStorage.setItem(SAVE_KEY, JSON.stringify(c.data)); } catch (e) { /* */ }
+          location.reload();
+        }, 'primary']]);
+    } catch (e) { toast('Salvataggio online non disponibile', 'warn'); }
+  }
+  async function showCloudOnStart() {
+    try {
+      const c = await ONLINE.fetchSave();
+      if (!c || !c.data) return;
+      const b = $('#cloudContinue');
+      b.hidden = false;
+      b.textContent = `☁️ Continua la partita online · Giorno ${c.day}`;
+      b.onclick = () => startGame(c.data, false);
+    } catch (e) { /* */ }
+  }
+  function renderOthers(list) {
+    const seen = new Set();
+    for (const o of list) {
+      seen.add(o.id);
+      let r = others.get(o.id);
+      if (!r) {
+        const m = L.marker([o.lat, o.lng], {
+          icon: L.divIcon({ className: 'other', html: `<span>${art('player')}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
+          keyboard: false,
+        });
+        m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); openPlayer(o.id); });
+        if (map) m.addTo(map);
+        r = { marker: m };
+        others.set(o.id, r);
+      } else r.marker.setLatLng([o.lat, o.lng]);
+      r.data = o;
+    }
+    for (const [id, r] of others) if (!seen.has(id)) { r.marker.remove(); others.delete(id); }
+    $('#onlineCount').textContent = list.length ? `👥 ${list.length}` : '';
+  }
+  function openPlayer(id) {
+    const r = others.get(id);
+    if (!r) return;
+    const o = r.data;
+    const d = Math.round(dist(o, S.pos));
+    const ids = Object.keys(S.inv).filter(k => S.inv[k] > 0 && !ITEMS[k].tool);
+    modal(`<h2>${esc(o.nick)}</h2><p class="note">Giorno ${o.day} · a ${d} m da te</p>
+      ${d > 40 ? '<p>Avvicinati (meno di 40 m) per fargli un regalo.</p>' : ids.length ? `<h3>Fai un regalo</h3>
+      <div class="giftform"><select id="giftItem">${ids.map(k => `<option value="${k}">${ITEMS[k].name} (hai ${S.inv[k]})</option>`).join('')}</select>
+      <input id="giftQty" type="number" min="1" value="1" inputmode="numeric"></div>` : '<p>Non hai niente da regalare.</p>'}`,
+      d <= 40 && ids.length ? [['Chiudi'], ['Regala', () => sendGift(o), 'primary']] : [['Chiudi', null, 'primary']]);
+  }
+  async function sendGift(o) {
+    const k = $('#giftItem').value;
+    const n = Math.max(1, Math.min(S.inv[k] || 0, Math.floor(+$('#giftQty').value || 1)));
+    if (!ITEMS[k] || !has(k, n)) return;
+    pay({ [k]: n });
+    try {
+      await ONLINE.sendGift(o.id, { [k]: n });
+      toast(`🎁 Hai regalato ${n} ${ITEMS[k].icon} a ${o.nick}`);
+      SFX.play('craft');
+    } catch (e) {
+      addItems({ [k]: n });
+      toast('Regalo non inviato: riprova', 'warn');
+    }
+  }
+  function clearRemote() {
+    for (const e of [...ents.values()]) if (e.remote) { show(e, false); ents.delete(e.id); }
+  }
+  async function refreshRemote() {
+    try {
+      const list = await ONLINE.areaStructs(S.pos);
+      clearRemote();
+      for (const r of list) {
+        if (!STRUCTS[r.type]) continue;
+        const e = { id: 'r' + r.id, kind: 'struct', type: r.type, lat: r.lat, lng: r.lng, remote: true, nick: r.nick, ref: {} };
+        ents.set(e.id, e);
+      }
+      visTimer = 0;
+    } catch (e) { /* riprova più tardi */ }
+  }
+  async function checkGifts() {
+    const list = await ONLINE.claimGifts().catch(() => []);
+    for (const g of list) {
+      const items = {};
+      for (const [k, n] of Object.entries(g.items || {})) if (ITEMS[k] && Number.isInteger(n) && n > 0 && n <= 200) items[k] = n;
+      if (!Object.keys(items).length) continue;
+      give(items);
+      SFX.play('quest');
+      toast(`🎁 ${g.from} ti ha regalato ${itemsText(items)}`, 'quest');
+    }
+  }
+  function onlineTick(dt) {
+    if (!ONLINE.user) return;
+    posT -= dt;
+    if (posT <= 0) { posT = 1; ONLINE.updatePos(S.pos, { day: S.day }); }
+    remoteT -= dt;
+    if (remoteT <= 0) { remoteT = 60; refreshRemote(); }
+    giftT -= dt;
+    if (giftT <= 0) { giftT = 20; checkGifts(); }
+  }
+  function openAccount() {
+    const box = $('#modal .box');
+    if (!ONLINE.configured()) {
+      return modal('<h2>Gioco online</h2><p>Il gioco online non è ancora attivo su questo sito. Per ora la partita resta salvata su questo telefono.</p>', [['Ok', null, 'primary']]);
+    }
+    if (!ONLINE.ready) return modal('<h2>Gioco online</h2><p>Connessione al server non riuscita. Controlla internet e riprova.</p>', [['Ok', null, 'primary']]);
+    if (ONLINE.user) {
+      return modal(`<h2>☁️ Online</h2><p>Sei collegato come <b>${esc(ONLINE.nick)}</b>. La partita si salva nel cloud ogni 30 secondi: puoi continuarla da un altro telefono.</p>
+        <p class="note">Gli altri giocatori vicini compaiono sulla mappa: toccali per fargli un regalo.</p>`,
+        [['Esci', () => ONLINE.signOut()], ['Salva ora', async () => { if (S) { save(); toast(await ONLINE.pushSave(S, true) ? 'Salvato nel cloud ☁️' : 'Salvataggio non riuscito', ''); } }], ['Ok', null, 'primary']]);
+    }
+    box.innerHTML = `<h2>☁️ Gioca online</h2>
+      <p class="note">Con un account salvi la partita nel cloud, vedi gli altri giocatori vicini e puoi scambiare regali.</p>
+      <label class="field">Email<input id="acEmail" type="email" autocomplete="email"></label>
+      <label class="field">Password (almeno 6 caratteri)<input id="acPass" type="password" autocomplete="current-password"></label>
+      <label class="field">Nome da giocatore (solo per registrarti)<input id="acNick" type="text" maxlength="20" autocomplete="nickname"></label>
+      <p id="acMsg" class="note"></p>
+      <div class="btns"><button id="acClose">Chiudi</button><button id="acUp">Registrati</button><button id="acIn" class="primary">Accedi</button></div>`;
+    $('#modal').hidden = false;
+    const msg = t => { $('#acMsg').textContent = t; };
+    const val = id => $(id).value.trim();
+    $('#acClose').onclick = () => { $('#modal').hidden = true; };
+    $('#acIn').onclick = async () => {
+      msg('Accesso in corso…');
+      try { await ONLINE.signIn(val('#acEmail'), $('#acPass').value); $('#modal').hidden = true; }
+      catch (e) { msg('Accesso non riuscito: controlla email e password.'); }
+    };
+    $('#acUp').onclick = async () => {
+      const nick = val('#acNick');
+      if (nick.length < 3) return msg('Scegli un nome da giocatore di almeno 3 lettere.');
+      if ($('#acPass').value.length < 6) return msg('La password deve avere almeno 6 caratteri.');
+      msg('Registrazione in corso…');
+      try {
+        const r = await ONLINE.signUp(val('#acEmail'), $('#acPass').value, nick);
+        if (r.confirm) msg('Fatto! Ti abbiamo mandato un\'email: apri il link di conferma e poi premi Accedi.');
+        else $('#modal').hidden = true;
+      } catch (e) { msg('Registrazione non riuscita: ' + (e.message || 'riprova')); }
+    };
+  }
+
   // ---------- Menu ----------
   function openMenu() {
     modal(`<h2>Menu</h2>
@@ -1363,7 +1542,7 @@
       <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
       <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length}</p>
       <p class="note">Mappa © OpenStreetMap contributors. Dati reali di parchi, acque e fontanelle da OpenStreetMap.</p>`,
-      [['Riprendi', null, 'primary'], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
+      [['Riprendi', null, 'primary'], ['☁️ Online', openAccount], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
@@ -1458,6 +1637,12 @@
     if (S.gps) setGps(true);
     if (S.w) setWeather(S.w);
     updateWeather(true);
+    for (const r of others.values()) r.marker.addTo(map);
+    if (ONLINE.user) {
+      ONLINE.autoSave(() => S);
+      cloudCheck();
+      ONLINE.syncStructs(S.structs).catch(() => {});
+    }
     resume();
     if (isNew) {
       modal(`<h2>Sopravvivi</h2>
@@ -1516,11 +1701,13 @@
     $('#clock').onclick = () => running && weatherInfo();
     $('#menuBtn').onclick = () => running && openMenu();
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { save(); running = false; }
+      if (document.hidden) { save(); running = false; if (ONLINE.user && S) ONLINE.pushSave(S).catch(() => {}); }
       else if (S && S.hp > 0) resume();
     });
     addEventListener('pagehide', save);
     showStart();
+    initOnline();
+    $('#startOnline').onclick = openAccount;
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
@@ -1528,5 +1715,5 @@
   boot();
 
   // per i test
-  window.__shg = { get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; } };
+  window.__shg = { others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; } };
 })();

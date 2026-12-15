@@ -38,6 +38,7 @@
   <div class="side">
     <button id="clock"></button>
     <button id="menuBtn" aria-label="Menu">☰</button>
+    <span id="onlineCount"></span>
   </div>
   <button id="quest" hidden></button>
   <div id="netinfo" hidden>Carico la mappa reale…</div>
@@ -78,18 +79,22 @@
     <h1>SHGame</h1>
     <p class="sub">Sopravvivi sulla mappa del mondo reale. Raccogli, crea, costruisci.</p>
     <button id="continue" class="primary" hidden></button>
+    <button id="cloudContinue" class="primary" hidden></button>
     <button id="useGps" class="primary">📍 Usa la mia posizione</button>
     <p class="or">oppure inizia da un parco di una città</p>
     <div id="cities"></div>
-    <p class="beta">Beta · giocatore singolo · salvataggio su questo dispositivo</p>
+    <button id="startOnline" class="ghostlight">☁️ Accedi per giocare online</button>
+    <p class="beta">Beta · senza account la partita resta su questo dispositivo</p>
   </div>
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/config.js"></script>
 <script src="js/data.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/art.js"></script>
 <script src="js/world.js"></script>
+<script src="js/online.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
