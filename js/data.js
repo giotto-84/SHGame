@@ -22,6 +22,12 @@ const ITEMS = {
   asciaFerro:   { name: 'Ascia di ferro',   icon: '🪓', tool: true, tier: 2 },
   picconeFerro: { name: 'Piccone di ferro', icon: '⛏️', tool: true, tier: 2 },
   spadaFerro:   { name: 'Spada di ferro',   icon: '🗡️', tool: true, tier: 2 },
+  pesce:        { name: 'Pesce crudo',      icon: '🐟', use: { food: 10, hp: -3 }, verb: 'Mangia' },
+  pesceCotto:   { name: 'Pesce arrosto',    icon: '🍢', use: { food: 30, hp: 4 }, verb: 'Mangia' },
+  uovo:         { name: 'Uovo',             icon: '🥚', use: { food: 6 }, verb: 'Mangia' },
+  frittata:     { name: 'Frittata',         icon: '🍳', use: { food: 30, hp: 6 }, verb: 'Mangia' },
+  gallina:      { name: 'Gallina',          icon: '🐔', stack: 4 },
+  canna:        { name: 'Canna da pesca',   icon: '🎣', tool: true },
   zainoPelle:   { name: 'Zaino di pelle',   icon: '🎒', tool: true, slots: 6 },
   zainoGrande:  { name: 'Zaino da viaggio', icon: '🧳', tool: true, slots: 8 },
   mantello:     { name: 'Mantello di pelle', icon: '🧥', tool: true },
@@ -34,6 +40,22 @@ function rollLoot(table) {
   if (!Object.keys(out).length) { const [k, n] = table[0]; out[k] = n; }
   return out;
 }
+
+// Durata degli attrezzi (numero di utilizzi) e costo della riparazione al banco
+const DURABILITY = {
+  ascia: 60, piccone: 60, lancia: 50, canna: 40,
+  asciaFerro: 200, picconeFerro: 200, spadaFerro: 220,
+};
+const REPAIR = {
+  ascia: { legno: 1, pietra: 1 }, piccone: { legno: 1, pietra: 2 }, lancia: { legno: 2 }, canna: { corda: 1 },
+  asciaFerro: { lingotto: 1 }, picconeFerro: { lingotto: 1 }, spadaFerro: { lingotto: 2 },
+};
+// quale attrezzo si usa per cosa (il migliore che hai)
+const TOOL_FOR = {
+  albero: ['asciaFerro', 'ascia'], pino: ['asciaFerro', 'ascia'],
+  roccia: ['picconeFerro', 'piccone'], ferro: ['picconeFerro', 'piccone'], rottami: ['picconeFerro', 'piccone'],
+  attacco: ['spadaFerro', 'lancia'], pesca: ['canna'],
+};
 
 // Quanti oggetti stanno in uno spazio dello zaino
 function stackOf(id) {
@@ -114,6 +136,9 @@ const ANIMALS = {
   coniglio: { name: 'Coniglio', icon: '🐇', hp: 6, speed: 4.2, dmg: 0, drops: { carne: 1, pelle: 1 }, shy: true, respawn: 240 },
   cinghiale: { name: 'Cinghiale', icon: '🐗', hp: 45, speed: 5.5, dmg: 7, drops: { carne: 3, pelle: 2 }, respawn: 420 },
   lupo: { name: 'Lupo', icon: '🐺', hp: 35, speed: 5.4, dmg: 8, drops: { carne: 2, pelle: 2 }, hostile: true },
+  cervo: { name: 'Cervo', icon: '🦌', hp: 25, speed: 6.5, dmg: 0, drops: { carne: 3, pelle: 2 }, shy: true, shyRange: 18, respawn: 360 },
+  orso: { name: 'Orso', icon: '🐻', hp: 130, speed: 5.2, dmg: 16, drops: { carne: 6, pelle: 4 }, territorial: 12, respawn: 900 },
+  gallina: { name: 'Gallina', icon: '🐔', hp: 4, speed: 3.2, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, catchable: true, respawn: 300 },
 };
 
 // needs: struttura che deve trovarsi entro STATION_RANGE metri
@@ -126,7 +151,10 @@ const RECIPES = [
   { id: 'borraccia', out: { borraccia: 1 }, in: { pelle: 2, corda: 1 }, once: true },
   { id: 'mantello', out: { mantello: 1 }, in: { pelle: 5, fibra: 3, corda: 1 }, once: true },
   { id: 'zainoPelle', out: { zainoPelle: 1 }, in: { pelle: 4, corda: 2 }, once: true },
+  { id: 'canna', out: { canna: 1 }, in: { legno: 3, corda: 2, fibra: 2 }, once: true },
   { id: 'carneCotta', out: { carneCotta: 1 }, in: { carne: 1 }, needs: 'falo' },
+  { id: 'pesceCotto', out: { pesceCotto: 1 }, in: { pesce: 1 }, needs: 'falo' },
+  { id: 'frittata', out: { frittata: 1 }, in: { uovo: 2 }, needs: 'falo' },
   { id: 'stufato', out: { stufato: 1 }, in: { carne: 1, bacche: 2, acqua: 1 }, needs: 'falo' },
   { id: 'lingotto', out: { lingotto: 1 }, in: { ferroGrezzo: 2, legno: 1 }, needs: 'fornace' },
   { id: 'asciaFerro', out: { asciaFerro: 1 }, in: { legno: 2, lingotto: 2, corda: 1 }, needs: 'banco', once: true },
@@ -142,6 +170,7 @@ const STRUCTS = {
   cassa:   { name: 'Cassa', icon: '📦', cost: { legno: 12, pietra: 2 }, desc: 'Conserva i tuoi oggetti (24 spazi).' },
   tenda:   { name: 'Tenda', icon: '⛺', cost: { legno: 10, fibra: 8, pelle: 3 }, desc: 'Dormi fino al mattino. Rinasci qui se muori.' },
   tettoia: { name: 'Tettoia', icon: '🛖', cost: { legno: 8, fibra: 4 }, desc: 'Ripara dalla pioggia il falò qui vicino (8 m).' },
+  pollaio: { name: 'Pollaio', icon: '🐓', cost: { legno: 10, fibra: 6, pietra: 2 }, desc: 'Metti le galline catturate (max 4): fanno uova.' },
   orto:    { name: 'Orto', icon: '🌱', cost: { legno: 6, fibra: 4, bacche: 5 }, desc: 'Produce bacche ogni 3 minuti.' },
   torcia:  { name: 'Torcia', icon: '🕯️', cost: { legno: 2, fibra: 1 }, desc: 'Un po\' di luce nella notte.' },
   recinto: { name: 'Recinto', icon: '🚧', cost: { legno: 3 }, desc: 'Decorazione per il tuo accampamento.' },
@@ -184,10 +213,17 @@ const QUESTS = [
   { id: 'banco', t: 'Costruisci un banco da lavoro', n: 1, p: c => c.build.banco || 0, r: { pietra: 6 } },
   { id: 'fornace', t: 'Costruisci una fornace', n: 1, p: c => c.build.fornace || 0, r: { legno: 6 } },
   { id: 'lingotti', t: 'Fondi 3 lingotti di ferro', n: 3, p: c => c.craft.lingotto || 0, r: { benda: 2 } },
+  { id: 'canna', t: 'Crea una canna da pesca', n: 1, p: (c, S) => Math.max(c.craft.canna || 0, S.inv.canna ? 1 : 0), r: { corda: 1 } },
+  { id: 'pesca', t: 'Pesca un pesce in un fiume o lago', n: 1, p: c => c.fish, r: { bacche: 3 } },
+  { id: 'gallina', t: 'Cattura una gallina con la corda', n: 1, p: c => c.caught, r: { fibra: 6 } },
+  { id: 'pollaio', t: 'Costruisci un pollaio e mettici una gallina', n: 1, p: (c, S) => S.structs.some(s => s.type === 'pollaio' && s.hens > 0) ? 1 : 0, r: { frittata: 1 } },
+  { id: 'cervo', t: 'Caccia un cervo', n: 1, p: c => c.kill.cervo || 0, r: { corda: 2 } },
+  { id: 'ripara', t: 'Ripara un attrezzo al banco da lavoro', n: 1, p: c => c.repairs, r: { pietra: 4 } },
   { id: 'esplora5', t: 'Esplora 5 luoghi abbandonati', n: 5, p: c => c.explore, r: { lingotto: 1 } },
   { id: 'orto', t: 'Costruisci un orto', n: 1, p: c => c.build.orto || 0, r: { bacche: 6 } },
   { id: 'lupi', t: 'Sconfiggi 3 lupi', n: 3, p: c => c.kill.lupo || 0, r: { pelle: 3 } },
   { id: 'spada', t: 'Crea una spada di ferro', n: 1, p: (c, S) => Math.max(c.craft.spadaFerro || 0, S.inv.spadaFerro ? 1 : 0), r: { stufato: 2 } },
+  { id: 'orso', t: 'Sconfiggi un orso 🐻', n: 1, p: c => c.kill.orso || 0, r: { lingotto: 3 } },
   { id: 'giorni', t: 'Sopravvivi fino al giorno 7', n: 7, p: (c, S) => S.day, r: { lingotto: 2 } },
 ];
 

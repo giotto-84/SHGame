@@ -296,3 +296,22 @@ body[data-weather=nuvoloso] #weather { display: block; background: rgba(90,100,1
 @keyframes bolt { 0%, 30% { opacity: .75; } 15% { opacity: .1; } 100% { opacity: 0; } }
 .ent.out span { filter: grayscale(1) brightness(.7) !important; animation: none !important; }
 .ent.poi span { font-size: 30px; background: rgba(255,255,255,.55); border-radius: 10px; padding: 3px; }
+
+/* ---- pesca e attrezzi ---- */
+#act2 { background: var(--water); min-height: 46px; box-shadow: 0 3px 12px rgba(0,0,0,.3); }
+#act2[hidden], #act[hidden] { display: none; }
+#fishbox {
+  position: fixed; left: 50%; bottom: calc(var(--safe-b) + 170px); transform: translateX(-50%); z-index: 700;
+  background: var(--panel); border-radius: 16px; padding: 12px 16px; text-align: center; width: min(300px, 86vw);
+  box-shadow: 0 6px 24px rgba(0,0,0,.35);
+}
+#fishbox[hidden] { display: none; }
+#fishbox p { margin: 0 0 10px; font-weight: 700; }
+#fishbox button { width: 100%; min-height: 56px; font-size: 18px; background: #8aa0b0; }
+#fishbox.bite { box-shadow: 0 0 0 4px var(--fire), 0 6px 24px rgba(0,0,0,.35); }
+#fishbox.bite p { animation: shake .15s infinite; color: var(--fire); }
+#fishbox.bite button { background: var(--fire); }
+@keyframes shake { 50% { transform: translateX(3px); } }
+.dur { display: block; width: 80%; height: 5px; border-radius: 3px; background: rgba(0,0,0,.1); overflow: hidden; }
+.dur b { display: block; height: 100%; background: var(--leaf); }
+.dur.low b { background: var(--red); }

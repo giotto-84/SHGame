@@ -20,7 +20,7 @@
   let running = false, lastT = 0, uiTimer = 0, visTimer = 0, wolfTimer = 0, saveTimer = 0;
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
-  let fireT = 0, boltT = 10;
+  let fireT = 0, boltT = 10, fish = null;
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
 
@@ -42,6 +42,10 @@
     s.c.drinks = s.c.drinks || 0;
     s.c.fontanelle = s.c.fontanelle || [];
     s.c.explore = s.c.explore || 0;
+    s.c.fish = s.c.fish || 0;
+    s.c.caught = s.c.caught || 0;
+    s.c.repairs = s.c.repairs || 0;
+    s.dur = s.dur || {};
     s.q = s.q || { done: [] };
     s.opt = Object.assign({ sound: true, vib: true, realWeather: true }, s.opt || {});
     for (const st of s.structs) if (st.type === 'cassa' && !st.items) st.items = {};
@@ -118,6 +122,33 @@
   function nearLight(p, extra = 0) {
     return S.structs.some(s => (s.type === 'falo' && !s.out && dist(s, p) <= 28 + extra) ||
       (s.type === 'torcia' && !s.out && dist(s, p) <= 12 + extra));
+  }
+  function durOf(k) { return S.dur[k] ?? DURABILITY[k]; }
+  // usa il miglior attrezzo della lista; si consuma e può rompersi
+  function useTool(list) {
+    const k = (list || []).find(t => has(t));
+    if (!k || !DURABILITY[k]) return null;
+    S.dur[k] = durOf(k) - 1;
+    if (S.dur[k] <= 0) {
+      delete S.dur[k];
+      S.inv[k]--; if (S.inv[k] <= 0) delete S.inv[k];
+      toast(`${ITEMS[k].icon} ${ITEMS[k].name} si è rotta! Creane un'altra`, 'warn');
+      SFX.play('error'); HAPTIC.buzz([50, 50, 50]);
+    } else if (S.dur[k] === 10) {
+      toast(`${ITEMS[k].icon} ${ITEMS[k].name} è quasi rotta: riparala al banco da lavoro`, 'warn');
+    }
+    return k;
+  }
+  function repair(k) {
+    if (!nearStruct('banco')) return toast('Serve un banco da lavoro 🛠️ qui vicino', 'warn');
+    const cost = REPAIR[k];
+    if (!canPay(cost)) return toast(`Per riparare servono ${itemsText(cost)}`, 'warn');
+    pay(cost);
+    S.dur[k] = DURABILITY[k];
+    S.c.repairs++;
+    SFX.play('craft');
+    toast(`${ITEMS[k].name} riparata`);
+    renderSheet();
   }
   function entName(e) {
     const d = defOf(e);
@@ -395,6 +426,7 @@
       startGather(e, g.time * (S.energy < 10 ? 1.6 : 1), () => {
         const lost = give(g.items);
         for (const k in g.items) inc(S.c.gather, k, g.items[k] - (lost[k] || 0));
+        useTool(TOOL_FOR[e.type]);
         if (d.explore) { S.c.explore++; toast(`Hai esplorato: ${entName(e)}`); }
         SFX.play('pickup');
         S.dep[e.id] = now() + d.respawn * 1000;
@@ -405,7 +437,10 @@
     } else if (e.kind === 'animal') {
       if (attackCd > 0) return;
       attackCd = 0.6;
+      const ad = ANIMALS[e.type];
+      if (ad.catchable && has('corda')) return catchAnimal(e);
       const dmg = weaponDmg();
+      useTool(TOOL_FOR.attacco);
       e.hp -= dmg;
       e.aggro = true;
       S.energy = Math.max(0, S.energy - 1);
@@ -427,6 +462,18 @@
   function startGather(e, dur, done) {
     gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1 };
     $('#progress').hidden = false;
+  }
+  function catchAnimal(e) {
+    if (roomFor(S.inv, capacity(), e.type) <= 0) { target = null; return toast('Zaino pieno', 'warn'); }
+    pay({ corda: 1 });
+    give({ [e.type]: 1 });
+    S.c.caught++;
+    SFX.play('pickup');
+    toast(`Hai catturato: ${ANIMALS[e.type].name} ${ANIMALS[e.type].icon}`);
+    e.dead = true;
+    show(e, false);
+    target = null;
+    S.dep[e.id] = now() + ANIMALS[e.type].respawn * 1000;
   }
   function killAnimal(e) {
     const d = ANIMALS[e.type];
@@ -473,6 +520,22 @@
       case 'cassa':
         chestId = s.id;
         return openSheet('chest');
+      case 'pollaio': {
+        s.hens = s.hens || 0;
+        if (s.hens > 0) {
+          const eggs = Math.min(8, Math.floor((now() - s.t) / 150000 * s.hens));
+          if (eggs > 0) { give({ uovo: eggs }); s.t = now(); SFX.play('pickup'); floatText(`+${eggs} 🥚`); }
+          else toast(`Le galline stanno covando… (${s.hens} 🐔)`);
+        }
+        const add = Math.min(4 - s.hens, S.inv.gallina || 0);
+        if (add > 0) {
+          if (!s.hens) s.t = now();
+          s.hens += add;
+          S.inv.gallina -= add; if (!S.inv.gallina) delete S.inv.gallina;
+          toast(`Hai messo ${add} 🐔 nel pollaio (${s.hens}/4)`);
+        } else if (!s.hens) toast('Il pollaio è vuoto: cattura una gallina 🐔 con una corda');
+        return;
+      }
       default:
         toast(STRUCTS[s.type].name);
     }
@@ -524,6 +587,7 @@
     S.stats.crafted++;
     const id = Object.keys(r.out)[0];
     inc(S.c.craft, id);
+    if (DURABILITY[id]) S.dur[id] = DURABILITY[id];
     SFX.play('craft'); HAPTIC.buzz(20);
     toast(`Creato: ${ITEMS[id].name} ${ITEMS[id].icon}`);
     renderSheet();
@@ -601,6 +665,7 @@
       if (dp > VIEW_RANGE + 50) continue;
       e.cd = Math.max(0, e.cd - dt);
       let dir = null, spd = d.speed;
+      if (d.territorial && dp < d.territorial && !e.aggro) { e.aggro = true; SFX.play('hurt'); toast(`${d.icon} ${d.name} ti attacca!`, 'warn'); }
       const hunting = (d.hostile && night) || e.aggro;
       if (e.wolf && (!night || nearLight(e))) {
         // di giorno o vicino al fuoco i lupi scappano
@@ -619,7 +684,7 @@
           SFX.play('hurt'); HAPTIC.buzz(70);
         }
         if (dp > 45 && !d.hostile) e.aggro = false;
-      } else if (d.shy && dp < 10) {
+      } else if (d.shy && dp < (d.shyRange || 10)) {
         const v = vecM(S.pos, e);
         const l = Math.hypot(v.x, v.y) || 1;
         dir = { x: v.x / l, y: v.y / l };
@@ -669,6 +734,7 @@
     attackCd = Math.max(0, attackCd - dt);
     const inp = S.gps ? { l: 0 } : inputVec();
     let dir = null;
+    if (inp.l > 0.12 && fish) endFishing();
     if (inp.l > 0.12) {
       if (target || moveTo || gather) { target = null; moveTo = null; cancelGather(); setDest(null); }
       dir = { x: inp.x, y: inp.y, l: inp.l };
@@ -718,6 +784,7 @@
     updateWolves(dt);
     ambience(dt);
     weatherTick(dt);
+    fishTick(dt);
 
     if (S.hp <= 0) die();
   }
@@ -776,6 +843,55 @@
     running = true;
     lastT = performance.now();
     requestAnimationFrame(frame);
+  }
+
+  // ---------- Pesca ----------
+  function nearestFishWater() {
+    let best = null, bd = 25;
+    for (const e of ents.values()) {
+      if (e.type !== 'sorgente' || !e.marker) continue;
+      const d = dist(e, S.pos);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function startFishing(w) {
+    if (!has('canna')) return toast('Ti serve una canna da pesca 🎣', 'warn');
+    if (roomFor(S.inv, capacity(), 'pesce') <= 0) return toast('Zaino pieno', 'warn');
+    target = null; moveTo = null; setDest(null); cancelGather();
+    fish = { ent: w, phase: 'wait', t: 0, biteAt: 2 + Math.random() * 5 };
+    SFX.play('splash');
+    const b = $('#fishbox');
+    b.hidden = false;
+    b.querySelector('p').textContent = 'Lancio fatto… aspetta che abbocchi';
+    b.classList.remove('bite');
+  }
+  function endFishing(msg, cls) {
+    fish = null;
+    $('#fishbox').hidden = true;
+    if (msg) toast(msg, cls);
+  }
+  function pullFish() {
+    if (!fish) return;
+    if (fish.phase === 'wait') { SFX.play('error'); return endFishing('Troppo presto! Il pesce è scappato', 'warn'); }
+    const n = Math.random() < 0.25 ? 2 : 1;
+    give({ pesce: n });
+    S.c.fish += n;
+    useTool(TOOL_FOR.pesca);
+    SFX.play('splash'); SFX.play('pickup'); HAPTIC.buzz(30);
+    endFishing(`Hai pescato ${n} 🐟`);
+  }
+  function fishTick(dt) {
+    if (!fish) return;
+    fish.t += dt;
+    if (fish.phase === 'wait' && fish.t >= fish.biteAt) {
+      fish.phase = 'bite'; fish.t = 0;
+      $('#fishbox').classList.add('bite');
+      $('#fishbox p').textContent = 'Abbocca! TIRA ORA!';
+      SFX.play('splash'); HAPTIC.buzz([40, 30, 40]);
+    } else if (fish.phase === 'bite' && fish.t > 1.4) {
+      endFishing('Troppo tardi, il pesce è scappato', 'warn');
+    }
   }
 
   // ---------- Missioni ----------
@@ -903,7 +1019,7 @@
       let score = d;
       if (e.kind === 'animal') {
         const threat = e.aggro || (ANIMALS[e.type].hostile && isNight());
-        score += threat ? -100 : 30;
+        score += threat ? -100 : ANIMALS[e.type].catchable && has('corda') ? 0 : 30;
       }
       if (e.kind === 'struct') score -= 6;
       if (score < bs) { bs = score; best = e; }
@@ -913,18 +1029,19 @@
   function actLabel(e) {
     const d = defOf(e);
     if (e.kind === 'node') return d.water ? `💧 Bevi` : d.explore ? `🔎 Esplora · ${entName(e)}` : `✋ Raccogli · ${d.name}`;
-    if (e.kind === 'animal') return `⚔️ Attacca · ${d.name}`;
+    if (e.kind === 'animal') return d.catchable && has('corda') ? `🪢 Cattura · ${d.name}` : `⚔️ Attacca · ${d.name}`;
     if (e.ref && e.ref.out) return `🔥 Riaccendi · ${d.name}`;
     switch (e.type) {
       case 'tenda': return isNight() ? '😴 Dormi' : '😴 Riposa';
       case 'orto': return '🌱 Orto';
+      case 'pollaio': return '🐔 Pollaio';
       case 'falo': return '🍖 Cucina';
       case 'banco': return '🛠️ Banco';
       case 'fornace': return '🔥 Fornace';
       default: return `${d.icon} ${d.name}`;
     }
   }
-  let actEnt = null;
+  let actEnt = null, fishEnt = null;
   function updateHud() {
     const bars = [['hp', S.hp], ['food', S.food], ['water', S.water], ['energy', S.energy]];
     for (const [k, v] of bars) {
@@ -953,8 +1070,10 @@
 
     actEnt = nearestInteractable();
     const act = $('#act');
-    if (actEnt && !gather) { act.hidden = false; act.textContent = actLabel(actEnt); }
+    if (actEnt && !gather && !fish) { act.hidden = false; act.textContent = actLabel(actEnt); }
     else act.hidden = true;
+    fishEnt = has('canna') && !fish && !gather ? nearestFishWater() : null;
+    $('#act2').hidden = !fishEnt;
     if (!$('#sheet').hidden && $('#sheet').dataset.tab === 'craft') refreshCraftNeeds();
     checkQuests();
   }
@@ -987,8 +1106,10 @@
         const it = ITEMS[k];
         return `<div class="slot"><button class="drop" data-drop="${k}" aria-label="Butta ${it.name}">✕</button>` +
           `<span class="ic">${it.icon}</span><span class="nm">${it.name}</span>` +
-          `<span class="ct">${it.tool ? 'attrezzo' : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
-          (it.use ? `<button data-use="${k}">${it.verb}</button>` : '') + '</div>';
+          (DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${100 * durOf(k) / DURABILITY[k]}%"></b></i>` : '') +
+          `<span class="ct">${it.tool ? (DURABILITY[k] ? `${durOf(k)}/${DURABILITY[k]} usi` : 'attrezzo') : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
+          (it.use ? `<button data-use="${k}">${it.verb}</button>` : '') +
+          (DURABILITY[k] && durOf(k) < DURABILITY[k] && nearStruct('banco') ? `<button data-repair="${k}">Ripara</button>` : '') + '</div>';
       }).join('') + '</div>' +
       `<p class="note">Ogni spazio contiene fino a 20 materiali o 10 cibi. Danno in attacco: ${weaponDmg()} · Animali abbattuti: ${S.stats.kills}</p>`;
     } else if (tab === 'quest') {
@@ -1064,6 +1185,7 @@
       else if (b.dataset.build) build(b.dataset.build);
       else if (b.dataset.demo) demolish(+b.dataset.demo);
       else if (b.dataset.drop) dropItem(b.dataset.drop);
+      else if (b.dataset.repair) repair(b.dataset.repair);
       else if (b.dataset.put) moveChest(b.dataset.put, true);
       else if (b.dataset.take) moveChest(b.dataset.take, false);
       else if (b.dataset.putall) {
@@ -1080,6 +1202,8 @@
       });
     }
     $('#act').addEventListener('click', () => { if (actEnt) onEntityTap(actEnt); });
+    $('#act2').addEventListener('click', () => { if (fishEnt) startFishing(fishEnt); });
+    $('#fishbox button').addEventListener('click', pullFish);
   }
 
   // ---------- Menu ----------
@@ -1184,6 +1308,7 @@
           <li>Crea attrezzi e costruisci un falò 🔥 e una tenda ⛺ prima che arrivi la notte: i lupi 🐺 temono il fuoco.</li>
           <li>Lo zaino ha spazio limitato: costruisci una cassa 📦 per conservare il resto.</li>
           <li>Segui le missioni 📜 in alto per ricevere ricompense.</li>
+          <li>Pesca nei fiumi e nei laghi 🎣, caccia cervi 🦌 e cattura galline 🐔 per il pollaio. Attento agli orsi 🐻 nei boschi!</li>
           <li>Esplora chiese, monumenti 🏛️, negozi 🏚️ e farmacie 💊 veri per trovare oggetti rari.</li>
           <li>Il meteo è quello vero della tua zona: tocca l'orologio per vedere gli effetti.</li>
         </ul>
@@ -1244,5 +1369,5 @@
   boot();
 
   // per i test
-  window.__shg = { get S() { return S; }, ents, wolves, openSheet, capacity, slotsUsed };
+  window.__shg = { get S() { return S; }, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; } };
 })();

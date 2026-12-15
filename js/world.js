@@ -65,8 +65,10 @@ function genCell(cx, cy) {
     });
   }
   const a = r();
-  if (a < 0.10) out.push(animalAt(`c${cx}_${cy}_a`, 'coniglio', cx, cy, r));
-  else if (a < 0.14) out.push(animalAt(`c${cx}_${cy}_a`, 'cinghiale', cx, cy, r));
+  if (a < 0.08) out.push(animalAt(`c${cx}_${cy}_a`, 'coniglio', cx, cy, r));
+  else if (a < 0.11) out.push(animalAt(`c${cx}_${cy}_a`, 'cinghiale', cx, cy, r));
+  else if (a < 0.135) out.push(animalAt(`c${cx}_${cy}_a`, 'cervo', cx, cy, r));
+  else if (a < 0.16) out.push(animalAt(`c${cx}_${cy}_a`, 'gallina', cx, cy, r));
   // raramente una pozza d'acqua anche dove la mappa non ne ha
   if (r() < 0.035) {
     out.push({ id: `c${cx}_${cy}_w`, kind: 'node', type: 'sorgente',
@@ -91,9 +93,9 @@ function pointInPoly(lat, lng, poly) {
 }
 
 const OSM_MIX = {
-  bosco: { weights: { albero: 45, pino: 25, cespuglio: 15, erba: 10, roccia: 5 }, density: 1 / 900, animal: 'cinghiale' },
-  parco: { weights: { albero: 45, cespuglio: 20, erba: 30, roccia: 5 }, density: 1 / 1100, animal: 'coniglio' },
-  prato: { weights: { erba: 60, cespuglio: 25, albero: 10, roccia: 5 }, density: 1 / 2500, animal: 'coniglio' },
+  bosco: { weights: { albero: 45, pino: 25, cespuglio: 15, erba: 10, roccia: 5 }, density: 1 / 900, animals: { cinghiale: 4, cervo: 4, orso: 1 } },
+  parco: { weights: { albero: 45, cespuglio: 20, erba: 30, roccia: 5 }, density: 1 / 1100, animals: { coniglio: 5, cervo: 1, gallina: 2 } },
+  prato: { weights: { erba: 60, cespuglio: 25, albero: 10, roccia: 5 }, density: 1 / 2500, animals: { coniglio: 3, gallina: 4 } },
 };
 
 // luoghi reali che diventano posti da esplorare
@@ -183,9 +185,17 @@ function processOsm(json, mx, my) {
       pts.push([pick(r, mix.weights), lat, lng, `o${el.id}_${made}`]);
       made++;
     }
-    if (made >= 6 && r() < 0.6) {
-      const lat = a + (c - a) / 2, lng = b + (d - b) / 2;
-      if (pointInPoly(lat, lng, g)) pts.push(['@' + mix.animal, lat, lng, `o${el.id}_a`]);
+    // animali: più grande è l'area, più animali (gli orsi solo nei boschi grandi)
+    const nAnimals = made >= 25 ? 2 : made >= 6 && r() < 0.6 ? 1 : 0;
+    for (let i = 0; i < nAnimals; i++) {
+      for (let t = 0; t < 10; t++) {
+        const lat = a + r() * (c - a), lng = b + r() * (d - b);
+        if (!pointInPoly(lat, lng, g)) continue;
+        let type = pick(r, mix.animals);
+        if (type === 'orso' && made < 25) type = 'cinghiale';
+        pts.push(['@' + type, lat, lng, `o${el.id}_a${i}`]);
+        break;
+      }
     }
   }
   return pts.map(p => p[4] ? [p[0], +p[1].toFixed(6), +p[2].toFixed(6), p[3], p[4]] : [p[0], +p[1].toFixed(6), +p[2].toFixed(6), p[3]]);
@@ -204,7 +214,7 @@ const OVERPASS_URLS = [
 ];
 
 async function fetchOsm(mx, my) {
-  const key = `shg-osm2-${mx}_${my}`;
+  const key = `shg-osm3-${mx}_${my}`;
   try {
     const cached = localStorage.getItem(key);
     if (cached) return JSON.parse(cached);
