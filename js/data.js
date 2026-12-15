@@ -136,6 +136,7 @@ const ANIMALS = {
   coniglio: { name: 'Coniglio', icon: '🐇', hp: 6, speed: 4.2, dmg: 0, drops: { carne: 1, pelle: 1 }, shy: true, respawn: 240 },
   cinghiale: { name: 'Cinghiale', icon: '🐗', hp: 45, speed: 5.5, dmg: 7, drops: { carne: 3, pelle: 2 }, respawn: 420 },
   lupo: { name: 'Lupo', icon: '🐺', hp: 35, speed: 5.4, dmg: 8, drops: { carne: 2, pelle: 2 }, hostile: true },
+  capobranco: { name: 'Capobranco', icon: '🐺', cls: 'alpha', hp: 110, speed: 5.6, dmg: 14, drops: { carne: 4, pelle: 5 }, hostile: true },
   cervo: { name: 'Cervo', icon: '🦌', hp: 25, speed: 6.5, dmg: 0, drops: { carne: 3, pelle: 2 }, shy: true, shyRange: 18, respawn: 360 },
   orso: { name: 'Orso', icon: '🐻', hp: 130, speed: 5.2, dmg: 16, drops: { carne: 6, pelle: 4 }, territorial: 12, respawn: 900 },
   gallina: { name: 'Gallina', icon: '🐔', hp: 4, speed: 3.2, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, catchable: true, respawn: 300 },
@@ -166,7 +167,7 @@ const RECIPES = [
 const STRUCTS = {
   falo:    { name: 'Falò', icon: '🔥', cost: { legno: 5, pietra: 3 }, desc: 'Cucina il cibo, fa luce e tiene lontani i lupi.' },
   banco:   { name: 'Banco da lavoro', icon: '🛠️', cost: { legno: 10, pietra: 4 }, desc: 'Serve per gli attrezzi di ferro.' },
-  fornace: { name: 'Fornace', icon: '🧱', cost: { pietra: 15, legno: 4 }, desc: 'Fonde il ferro grezzo in lingotti.' },
+  fornace: { name: 'Fornace', icon: '♨️', cost: { pietra: 15, legno: 4 }, desc: 'Fonde il ferro grezzo in lingotti.' },
   cassa:   { name: 'Cassa', icon: '📦', cost: { legno: 12, pietra: 2 }, desc: 'Conserva i tuoi oggetti (24 spazi).' },
   tenda:   { name: 'Tenda', icon: '⛺', cost: { legno: 10, fibra: 8, pelle: 3 }, desc: 'Dormi fino al mattino. Rinasci qui se muori.' },
   tettoia: { name: 'Tettoia', icon: '🛖', cost: { legno: 8, fibra: 4 }, desc: 'Ripara dalla pioggia il falò qui vicino (8 m).' },
@@ -174,7 +175,18 @@ const STRUCTS = {
   orto:    { name: 'Orto', icon: '🌱', cost: { legno: 6, fibra: 4, bacche: 5 }, desc: 'Produce bacche ogni 3 minuti.' },
   torcia:  { name: 'Torcia', icon: '🕯️', cost: { legno: 2, fibra: 1 }, desc: 'Un po\' di luce nella notte.' },
   recinto: { name: 'Recinto', icon: '🚧', cost: { legno: 3 }, desc: 'Decorazione per il tuo accampamento.' },
+  // difese
+  muro:       { name: 'Muro di legno', icon: '🪵', cost: { legno: 6 }, hp: 120, wall: true, repair: { legno: 2 },
+                desc: 'Blocca i nemici, che devono abbatterlo. Costruiscine tanti in fila.' },
+  muroPietra: { name: 'Muro di pietra', icon: '🧱', cost: { pietra: 10, legno: 2 }, hp: 320, wall: true, repair: { pietra: 3 },
+                desc: 'Molto più resistente del legno.' },
+  trappola:   { name: 'Trappola a punte', icon: '🪤', cost: { legno: 4, pietra: 2 }, trap: true, uses: 8,
+                desc: 'Ferisce gli animali che ci passano sopra (8 volte).' },
 };
+
+// Assedi: ogni 7 notti arriva un branco che non teme il fuoco
+const SIEGE_EVERY = 7;
+const SIEGE_REWARD = { pelle: 4, lingotto: 2, benda: 2 };
 
 const STATION_RANGE = 20;   // metri
 const INTERACT_RANGE = 6;   // metri
@@ -224,6 +236,9 @@ const QUESTS = [
   { id: 'lupi', t: 'Sconfiggi 3 lupi', n: 3, p: c => c.kill.lupo || 0, r: { pelle: 3 } },
   { id: 'spada', t: 'Crea una spada di ferro', n: 1, p: (c, S) => Math.max(c.craft.spadaFerro || 0, S.inv.spadaFerro ? 1 : 0), r: { stufato: 2 } },
   { id: 'orso', t: 'Sconfiggi un orso 🐻', n: 1, p: c => c.kill.orso || 0, r: { lingotto: 3 } },
+  { id: 'muri', t: 'Costruisci 4 muri per difendere il campo', n: 4, p: c => (c.build.muro || 0) + (c.build.muroPietra || 0), r: { pietra: 6 } },
+  { id: 'trappola', t: 'Costruisci una trappola a punte', n: 1, p: c => c.build.trappola || 0, r: { legno: 6 } },
+  { id: 'assedio', t: 'Sopravvivi a un assedio (ogni 7 notti)', n: 1, p: c => c.sieges, r: { lingotto: 3, stufato: 2 } },
   { id: 'giorni', t: 'Sopravvivi fino al giorno 7', n: 7, p: (c, S) => S.day, r: { lingotto: 2 } },
 ];
 

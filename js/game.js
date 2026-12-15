@@ -20,7 +20,7 @@
   let running = false, lastT = 0, uiTimer = 0, visTimer = 0, wolfTimer = 0, saveTimer = 0;
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
-  let fireT = 0, boltT = 10, fish = null;
+  let fireT = 0, boltT = 10, fish = null, wasNight = null;
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
 
@@ -45,6 +45,12 @@
     s.c.fish = s.c.fish || 0;
     s.c.caught = s.c.caught || 0;
     s.c.repairs = s.c.repairs || 0;
+    s.c.sieges = s.c.sieges || 0;
+    for (const st of s.structs) {
+      const d = STRUCTS[st.type];
+      if (d.hp && st.hp == null) st.hp = d.hp;
+      if (d.trap && st.uses == null) st.uses = d.uses;
+    }
     s.dur = s.dur || {};
     s.q = s.q || { done: [] };
     s.opt = Object.assign({ sound: true, vib: true, realWeather: true }, s.opt || {});
@@ -203,7 +209,7 @@
   }
   function makeMarker(e) {
     const d = defOf(e);
-    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}`;
+    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}`;
     const m = L.marker([e.lat, e.lng], {
       icon: L.divIcon({ className: cls, html: `<span>${d.icon}</span><i class="hp"><b></b></i>`, iconSize: [40, 40], iconAnchor: [20, 20] }),
       keyboard: false, riseOnHover: false,
@@ -216,12 +222,15 @@
     else if (!on && e.marker) { e.marker.remove(); e.marker = null; }
   }
   function updateHpBar(e) {
-    if (!e.marker || e.kind !== 'animal') return;
+    if (!e.marker) return;
+    let hp, max;
+    if (e.kind === 'animal') { hp = e.hp; max = ANIMALS[e.type].hp; }
+    else if (e.kind === 'struct' && STRUCTS[e.type].hp) { hp = e.ref.hp; max = STRUCTS[e.type].hp; }
+    else return;
     const el = e.marker.getElement();
     if (!el) return;
-    const max = ANIMALS[e.type].hp;
-    el.classList.toggle('hurt', e.hp < max);
-    el.querySelector('.hp b').style.width = (100 * e.hp / max) + '%';
+    el.classList.toggle('hurt', hp < max);
+    el.querySelector('.hp b').style.width = (100 * hp / max) + '%';
   }
   function initEnt(e) {
     if (e.kind === 'animal') {
@@ -503,6 +512,17 @@
       SFX.play('crackle', 0.4);
       return toast(`${STRUCTS[s.type].name} riacceso 🔥`);
     }
+    const sd = STRUCTS[s.type];
+    if (sd.wall) {
+      if (s.hp >= sd.hp) return toast(`${sd.name}: integro (${s.hp}/${sd.hp})`);
+      if (!canPay(sd.repair)) return toast(`Per riparare servono ${itemsText(sd.repair)}`, 'warn');
+      pay(sd.repair);
+      s.hp = sd.hp;
+      updateHpBar(ents.get('s' + s.id));
+      SFX.play('build');
+      return toast(`${sd.name} riparato`);
+    }
+    if (sd.trap) return toast(`Trappola: ancora ${s.uses} colpi`);
     switch (s.type) {
       case 'tenda': return sleep(s);
       case 'orto': {
@@ -541,6 +561,7 @@
     }
   }
   function sleep(s) {
+    if (siegeNow()) return toast('Non puoi dormire durante un assedio! Difendi il campo', 'warn');
     S.home = { lat: s.lat, lng: s.lng };
     if (isNight()) {
       if (hour() >= 20) S.day++;
@@ -595,12 +616,25 @@
   function build(type) {
     const d = STRUCTS[type];
     if (!canPay(d.cost)) return toast('Materiali insufficienti', 'warn');
-    const p = offsetM(S.pos, Math.cos(facing) * 6, Math.sin(facing) * 6);
-    const near = S.structs.find(s => dist(s, p) < 6);
-    if (near) return toast('Troppo vicino a un\'altra struttura: spostati un po\'', 'warn');
+    let p = offsetM(S.pos, Math.cos(facing) * 6, Math.sin(facing) * 6);
+    const small = d.wall || d.trap;
+    const blocked = q => S.structs.some(s => dist(s, q) < (small && (STRUCTS[s.type].wall || STRUCTS[s.type].trap) ? 2.6 : 4.5));
+    if (small) {
+      // i muri si mettono in fila, perpendicolari alla direzione in cui guardi
+      const px = -Math.sin(facing), py = Math.cos(facing);
+      const base = offsetM(S.pos, Math.cos(facing) * 4, Math.sin(facing) * 4);
+      p = null;
+      for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+        const q = offsetM(base, px * k * 2.8, py * k * 2.8);
+        if (!blocked(q)) { p = q; break; }
+      }
+      if (!p) return toast('Non c\'è spazio qui: spostati un po\'', 'warn');
+    } else if (blocked(p)) return toast('Troppo vicino a un\'altra struttura: spostati un po\'', 'warn');
     pay(d.cost);
     const s = { id: S.nextId++, type, lat: p.lat, lng: p.lng, t: now() };
     if (type === 'cassa') s.items = {};
+    if (d.hp) s.hp = d.hp;
+    if (d.trap) s.uses = d.uses;
     inc(S.c.build, type);
     SFX.play('build'); HAPTIC.buzz([30, 40, 30]);
     S.structs.push(s);
@@ -610,7 +644,7 @@
     S.stats.built++;
     if (type === 'tenda') S.home = { lat: s.lat, lng: s.lng };
     toast(`Costruito: ${d.name} ${d.icon}`);
-    closeSheet();
+    if (small) renderSheet(); else closeSheet();
     save();
   }
   function demolish(id) {
@@ -629,17 +663,99 @@
     save();
   }
 
+  // ---------- Assedi ----------
+  const isSiegeDay = d => d > 0 && d % SIEGE_EVERY === 0;
+  const siegeNow = () => isNight() && isSiegeDay(S.day);
+  function nextSiegeDay() { return Math.ceil(S.day / SIEGE_EVERY) * SIEGE_EVERY || SIEGE_EVERY; }
+  function dayNightEvents() {
+    const night = isNight();
+    if (wasNight === null) { wasNight = night; return; }
+    if (night && !wasNight) {
+      if (isSiegeDay(S.day)) {
+        S.siege = { day: S.day, alpha: false };
+        toast('⚠️ ASSEDIO! Un branco guidato dal capobranco sta arrivando. Non teme il fuoco!', 'warn');
+        SFX.play('howl', 0.3); setTimeout(() => SFX.play('howl', 0.25), 900);
+        HAPTIC.buzz([100, 80, 100, 80, 200]);
+      } else toast('Scende la notte… attento ai lupi 🐺');
+    }
+    if (!night && wasNight && S.siege) {
+      S.c.sieges++;
+      give(SIEGE_REWARD);
+      SFX.play('quest');
+      toast(`🏆 Hai resistito all'assedio! Ricompensa: ${itemsText(SIEGE_REWARD)}`, 'quest');
+      S.siege = null;
+    }
+    // avviso al tramonto del giorno d'assedio
+    if (isSiegeDay(S.day) && !night && hour() >= 17 && !S.siegeWarned) {
+      S.siegeWarned = S.day;
+      toast('⚠️ Stanotte ci sarà un assedio: costruisci muri 🪵 e trappole 🪤!', 'warn');
+    }
+    if (S.siegeWarned && S.siegeWarned !== S.day && !isSiegeDay(S.day)) S.siegeWarned = 0;
+    wasNight = night;
+  }
+
+  // muro che si trova tra il nemico e il giocatore
+  function blockingWall(e, dp) {
+    let best = null, bd = 7;
+    const toP = vecM(e, S.pos);
+    for (const s of S.structs) {
+      if (!STRUCTS[s.type].wall) continue;
+      const d = dist(e, s);
+      if (d > bd || dist(s, S.pos) > dp - 0.5) continue;
+      const toW = vecM(e, s);
+      const cos = (toP.x * toW.x + toP.y * toW.y) / ((Math.hypot(toP.x, toP.y) * Math.hypot(toW.x, toW.y)) || 1);
+      if (cos > 0.6) { bd = d; best = s; }
+    }
+    return best;
+  }
+  function damageStruct(s, dmg) {
+    s.hp -= dmg;
+    const e = ents.get('s' + s.id);
+    if (e && e.marker) {
+      updateHpBar(e);
+      const el = e.marker.getElement();
+      if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+    }
+    if (dist(s, S.pos) < 40) SFX.play('chop');
+    if (s.hp <= 0) {
+      S.structs.splice(S.structs.indexOf(s), 1);
+      if (e) { show(e, false); ents.delete(e.id); }
+      toast(`${STRUCTS[s.type].name} è stato distrutto!`, 'warn');
+    }
+  }
+  function trapTick(e, d) {
+    for (const s of S.structs) {
+      if (!STRUCTS[s.type].trap || dist(s, e) > 2.5) continue;
+      if ((s.cd || 0) > now()) continue;
+      s.cd = now() + 1500;
+      e.hp -= 25;
+      e.aggro = e.aggro || !d.shy;
+      s.uses--;
+      if (dist(e, S.pos) < 60) { SFX.play('hit'); floatText(`🪤 -25 ${d.icon}`, 'red'); }
+      updateHpBar(e);
+      if (s.uses <= 0) {
+        S.structs.splice(S.structs.indexOf(s), 1);
+        const se = ents.get('s' + s.id);
+        if (se) { show(se, false); ents.delete(se.id); }
+      }
+      if (e.hp <= 0) { killAnimal(e); return true; }
+    }
+    return false;
+  }
+
   // ---------- Animali e lupi ----------
   function clearWolves() {
     for (const w of wolves) { show(w, false); ents.delete(w.id); if (target === w) target = null; }
     wolves.length = 0;
   }
   let wolfN = 0;
-  function spawnWolf() {
+  function spawnWolf(siege) {
     const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 50;
     const p = offsetM(S.pos, Math.cos(a) * r, Math.sin(a) * r);
-    if (nearLight(p)) return;
-    const w = initEnt({ id: 'w' + (wolfN++), kind: 'animal', type: 'lupo', lat: p.lat, lng: p.lng, wolf: true });
+    if (!siege && nearLight(p)) return;
+    let type = 'lupo';
+    if (siege && !S.siege.alpha && Math.random() < 0.35) { type = 'capobranco'; S.siege.alpha = true; }
+    const w = initEnt({ id: 'w' + (wolfN++), kind: 'animal', type, lat: p.lat, lng: p.lng, wolf: true, fearless: !!siege });
     wolves.push(w);
     ents.set(w.id, w);
     SFX.play('howl', 0.12);
@@ -647,11 +763,14 @@
   function updateWolves(dt) {
     wolfTimer -= dt;
     if (wolfTimer > 0) return;
-    wolfTimer = 5;
-    if (isNight()) {
+    if (siegeNow() && S.siege) {
+      wolfTimer = 3;
+      if (wolves.length < 8 && Math.random() < 0.8) spawnWolf(true);
+    } else if (isNight()) {
+      wolfTimer = 5;
       const max = 1 + Math.min(3, Math.floor(S.day / 2));
-      if (wolves.length < max && Math.random() < 0.55 && !nearLight(S.pos)) spawnWolf();
-    }
+      if (wolves.length < max && Math.random() < 0.55 && !nearLight(S.pos)) spawnWolf(false);
+    } else wolfTimer = 5;
     for (const w of [...wolves]) {
       if (dist(w, S.pos) > 260) { show(w, false); ents.delete(w.id); wolves.splice(wolves.indexOf(w), 1); }
     }
@@ -667,14 +786,21 @@
       let dir = null, spd = d.speed;
       if (d.territorial && dp < d.territorial && !e.aggro) { e.aggro = true; SFX.play('hurt'); toast(`${d.icon} ${d.name} ti attacca!`, 'warn'); }
       const hunting = (d.hostile && night) || e.aggro;
-      if (e.wolf && (!night || nearLight(e))) {
+      if (trapTick(e, d)) continue;
+      if (e.wolf && (!night || (!e.fearless && nearLight(e)))) {
         // di giorno o vicino al fuoco i lupi scappano
         const v = vecM(S.pos, e);
         const l = Math.hypot(v.x, v.y) || 1;
         dir = { x: v.x / l, y: v.y / l };
         e.aggro = false;
       } else if (hunting && dp < (d.hostile ? 180 : 70)) {
-        if (dp > 1.6) {
+        const wall = dp > 1.6 && d.dmg ? blockingWall(e, dp) : null;
+        if (wall) {
+          // un muro blocca la strada: il nemico deve abbatterlo
+          const dw = dist(e, wall);
+          if (dw > 1.4) { const v = vecM(e, wall); dir = { x: v.x / dw, y: v.y / dw }; }
+          else if (e.cd <= 0) { e.cd = 1.1; damageStruct(wall, d.dmg); }
+        } else if (dp > 1.6) {
           const v = vecM(e, S.pos);
           dir = { x: v.x / dp, y: v.y / dp };
         } else if (e.cd <= 0 && d.dmg) {
@@ -785,6 +911,7 @@
     ambience(dt);
     weatherTick(dt);
     fishTick(dt);
+    dayNightEvents();
 
     if (S.hp <= 0) die();
   }
@@ -792,6 +919,7 @@
   function die() {
     running = false;
     S.hp = 0;
+    if (S.siege) { S.siege = null; toast('L\'assedio è fallito…', 'warn'); }
     clearWolves();
     target = null; moveTo = null; cancelGather(); setDest(null);
     SFX.play('die'); HAPTIC.buzz([100, 60, 200]);
@@ -993,6 +1121,7 @@
     const fx = weatherEffects();
     modal(`<h2>${WEATHER[W.kind].icon} ${WEATHER[W.kind].name} · ${W.temp}°C</h2>
       <p>${W.real ? 'Meteo reale della tua zona in questo momento.' : 'Meteo simulato (attiva il meteo reale dal menu).'} Vento ${W.wind} km/h.</p>
+      <p class="note">${siegeNow() ? '⚠️ Assedio in corso: resisti fino all\'alba!' : `Prossimo assedio: notte del giorno ${nextSiegeDay()}.`}</p>
       ${fx.notes.length ? '<ul class="howto">' + fx.notes.map(n => `<li>${n}</li>`).join('') + '</ul>' : '<p class="note">Nessun effetto particolare.</p>'}`,
       [['Ok', null, 'primary']]);
   }
@@ -1031,6 +1160,7 @@
     if (e.kind === 'node') return d.water ? `💧 Bevi` : d.explore ? `🔎 Esplora · ${entName(e)}` : `✋ Raccogli · ${d.name}`;
     if (e.kind === 'animal') return d.catchable && has('corda') ? `🪢 Cattura · ${d.name}` : `⚔️ Attacca · ${d.name}`;
     if (e.ref && e.ref.out) return `🔥 Riaccendi · ${d.name}`;
+    if (d.wall) return e.ref.hp < d.hp ? `🔨 Ripara · ${d.name}` : `${d.icon} ${d.name}`;
     switch (e.type) {
       case 'tenda': return isNight() ? '😴 Dormi' : '😴 Riposa';
       case 'orto': return '🌱 Orto';
@@ -1052,7 +1182,7 @@
     const h = hour();
     const hh = String(Math.floor(h)).padStart(2, '0'), mm = String(Math.floor((h % 1) * 60 / 10) * 10).padStart(2, '0');
     const wi = W.kind === 'sereno' && isNight() ? '🌙' : WEATHER[W.kind].icon;
-    $('#clock').textContent = `${hh}:${mm} · G${S.day} · ${wi} ${W.temp}°`;
+    $('#clock').textContent = `${siegeNow() ? '⚠️ ' : ''}${hh}:${mm} · G${S.day} · ${wi} ${W.temp}°`;
 
     // buio: rampa 19–21 e 5–7
     let dark;
@@ -1215,11 +1345,23 @@
       <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
       <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length}</p>
       <p class="note">Mappa © OpenStreetMap contributors. Dati reali di parchi, acque e fontanelle da OpenStreetMap.</p>`,
-      [['Riprendi', null, 'primary'], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
+      [['Riprendi', null, 'primary'], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
     $('#vibToggle').onchange = ev => { S.opt.vib = HAPTIC.on = ev.target.checked; if (HAPTIC.on) HAPTIC.buzz(40); };
+  }
+  function showGuide() {
+    modal(`<h2>Guida</h2>
+      <ul class="howto">
+        <li><b>Muoversi:</b> tocca la mappa o usa la levetta. Il pulsante arancione fa l'azione più vicina.</li>
+        <li><b>Zaino:</b> ha spazi limitati. Costruisci una cassa 📦 e crea zaini più grandi.</li>
+        <li><b>Attrezzi:</b> si consumano. Riparali al banco da lavoro 🛠️.</li>
+        <li><b>Luoghi veri:</b> chiese e monumenti 🏛️, negozi 🏚️ e farmacie 💊 nascondono oggetti rari. Nei parchi e nei boschi ci sono più risorse.</li>
+        <li><b>Meteo:</b> è quello reale. La pioggia spegne i fuochi scoperti (usa la tettoia 🛖), il freddo richiede un mantello 🧥. Tocca l'orologio per i dettagli.</li>
+        <li><b>Animali:</b> caccia cervi 🦌 e cinghiali 🐗, cattura galline 🐔 con la corda per il pollaio, pesca 🎣 nei fiumi e laghi. Attento agli orsi 🐻.</li>
+        <li><b>Assedi:</b> ogni 7 notti arriva un branco che non teme il fuoco. Difenditi con muri 🪵🧱 e trappole 🪤.</li>
+      </ul>`, [['Ok', null, 'primary']]);
   }
   function goHome() {
     if (S.gps) return toast('In modalità GPS devi camminare fino a casa!');
@@ -1302,17 +1444,13 @@
     if (isNew) {
       modal(`<h2>Sopravvivi</h2>
         <ul class="howto">
-          <li>Tocca la mappa per camminare, oppure usa la levetta in basso a sinistra.</li>
-          <li>Tocca alberi 🌳, rocce 🪨, erba 🌿 e cespugli 🫐 per raccogliere materiali.</li>
-          <li>Bevi all'acqua 💧 e alle fontanelle ⛲ vere della tua città, mangia bacche e carne.</li>
-          <li>Crea attrezzi e costruisci un falò 🔥 e una tenda ⛺ prima che arrivi la notte: i lupi 🐺 temono il fuoco.</li>
-          <li>Lo zaino ha spazio limitato: costruisci una cassa 📦 per conservare il resto.</li>
-          <li>Segui le missioni 📜 in alto per ricevere ricompense.</li>
-          <li>Pesca nei fiumi e nei laghi 🎣, caccia cervi 🦌 e cattura galline 🐔 per il pollaio. Attento agli orsi 🐻 nei boschi!</li>
-          <li>Esplora chiese, monumenti 🏛️, negozi 🏚️ e farmacie 💊 veri per trovare oggetti rari.</li>
-          <li>Il meteo è quello vero della tua zona: tocca l'orologio per vedere gli effetti.</li>
+          <li>Tocca la mappa o usa la levetta per camminare.</li>
+          <li>Tocca alberi 🌳, rocce 🪨 ed erba 🌿 per raccogliere.</li>
+          <li>Bevi all'acqua 💧 e alle fontanelle ⛲ vere, mangia bacche 🫐.</li>
+          <li>Prima di notte costruisci un falò 🔥: i lupi 🐺 temono il fuoco.</li>
+          <li>Segui le missioni 📜 in alto.</li>
         </ul>
-        <p class="note">Nei parchi e nei boschi reali trovi più risorse.</p>`, [['Inizia', null, 'primary']]);
+        <p class="note">Altri consigli nella guida del menu ☰.</p>`, [['Inizia', null, 'primary']]);
     }
   }
 
@@ -1369,5 +1507,5 @@
   boot();
 
   // per i test
-  window.__shg = { get S() { return S; }, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; } };
+  window.__shg = { get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; } };
 })();
