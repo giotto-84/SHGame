@@ -96,8 +96,18 @@ const OSM_MIX = {
   prato: { weights: { erba: 60, cespuglio: 25, albero: 10, roccia: 5 }, density: 1 / 2500, animal: 'coniglio' },
 };
 
+// luoghi reali che diventano posti da esplorare
+function classifyPoi(tags) {
+  if (!tags) return null;
+  if (tags.amenity === 'pharmacy') return 'farmacia';
+  if (tags.shop) return 'magazzino';
+  if (tags.historic || tags.amenity === 'place_of_worship' || tags.tourism === 'attraction') return 'rovine';
+  if (tags.landuse === 'industrial' || tags.man_made === 'works' || tags.landuse === 'railway') return 'rottami';
+  return null;
+}
 function classify(tags) {
   if (!tags) return null;
+  if (classifyPoi(tags)) return null;
   if (tags.amenity === 'drinking_water') return 'fontanella';
   if (tags.natural === 'spring') return 'sorgente';
   if (tags.natural === 'water' || tags.waterway) return 'acqua';
@@ -113,8 +123,26 @@ function processOsm(json, mx, my) {
   const inBox = (lat, lng) => lat >= s && lat < n && lng >= w && lng < e;
   const pts = [];
   const MAX = 320;
+  let pois = 0;
   for (const el of json.elements || []) {
-    if (pts.length >= MAX) break;
+    const poi = classifyPoi(el.tags);
+    if (!poi && pts.length >= MAX - 60) continue;
+    if (poi) {
+      if (pois >= 60) continue;
+      const lat = el.lat ?? (el.center && el.center.lat), lng = el.lon ?? (el.center && el.center.lon);
+      if (lat == null || !inBox(lat, lng)) continue;
+      if (poi === 'rottami') {
+        // nelle zone industriali qualche mucchio di rottami
+        const r = rng(hash(el.id, 5));
+        const k = 1 + Math.floor(r() * 3);
+        for (let i = 0; i < k; i++) pts.push(['rottami', lat + (r() - 0.5) * 0.0012, lng + (r() - 0.5) * 0.0012, `o${el.id}_r${i}`]);
+      } else {
+        const name = (el.tags.name || '').slice(0, 40);
+        pts.push([poi, lat, lng, `o${el.id}`, name]);
+      }
+      pois++;
+      continue;
+    }
     const cls = classify(el.tags);
     if (!cls) continue;
     if (el.type === 'node') {
@@ -160,13 +188,13 @@ function processOsm(json, mx, my) {
       if (pointInPoly(lat, lng, g)) pts.push(['@' + mix.animal, lat, lng, `o${el.id}_a`]);
     }
   }
-  return pts.map(p => [p[0], +p[1].toFixed(6), +p[2].toFixed(6), p[3]]);
+  return pts.map(p => p[4] ? [p[0], +p[1].toFixed(6), +p[2].toFixed(6), p[3], p[4]] : [p[0], +p[1].toFixed(6), +p[2].toFixed(6), p[3]]);
 }
 
 function osmPointsToEntities(pts) {
-  return pts.map(([t, lat, lng, id]) => {
+  return pts.map(([t, lat, lng, id, name]) => {
     if (t[0] === '@') return { id, kind: 'animal', type: t.slice(1), lat, lng };
-    return { id, kind: 'node', type: t, lat, lng };
+    return name ? { id, kind: 'node', type: t, lat, lng, name } : { id, kind: 'node', type: t, lat, lng };
   });
 }
 
@@ -176,7 +204,7 @@ const OVERPASS_URLS = [
 ];
 
 async function fetchOsm(mx, my) {
-  const key = `shg-osm-${mx}_${my}`;
+  const key = `shg-osm2-${mx}_${my}`;
   try {
     const cached = localStorage.getItem(key);
     if (cached) return JSON.parse(cached);
@@ -188,7 +216,11 @@ async function fetchOsm(mx, my) {
     `way["natural"="water"]${bb};way["waterway"~"^(river|stream|canal)$"]${bb};` +
     `way["natural"~"^(wood|scrub|heath|grassland)$"]${bb};` +
     `way["landuse"~"^(forest|meadow|grass|orchard|village_green)$"]${bb};` +
-    `way["leisure"~"^(park|garden)$"]${bb};);out geom 250;`;
+    `way["leisure"~"^(park|garden)$"]${bb};);out geom 250;` +
+    `(nwr["historic"~"^(ruins|castle|monument|archaeological_site|fort|tower)$"]${bb};` +
+    `nwr["amenity"="place_of_worship"]${bb};nwr["amenity"="pharmacy"]${bb};` +
+    `nwr["shop"~"^(supermarket|convenience|bakery|greengrocer|butcher)$"]${bb};` +
+    `way["landuse"~"^(industrial|railway)$"]${bb};);out center 90;`;
   let lastErr;
   for (const url of OVERPASS_URLS) {
     try {
@@ -201,4 +233,16 @@ async function fetchOsm(mx, my) {
     } catch (err) { lastErr = err; }
   }
   throw lastErr;
+}
+
+// Meteo reale da open-meteo.com (gratuito, senza chiave)
+async function fetchWeather(lat, lng) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}` +
+    '&current=temperature_2m,weather_code,wind_speed_10m,precipitation';
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const j = await res.json();
+  const c = j.current;
+  return { code: c.weather_code, kind: weatherKind(c.weather_code), temp: Math.round(c.temperature_2m),
+    wind: Math.round(c.wind_speed_10m), real: true };
 }

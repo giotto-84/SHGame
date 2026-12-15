@@ -120,6 +120,7 @@ body:not(.playing) #player, body:not(.playing) #hud, body:not(.playing) #control
 @keyframes blink { 50% { opacity: .45; } }
 .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 #clock {
+  min-height: 32px; color: var(--ink);
   background: var(--panel); border-radius: 12px; padding: 6px 10px; font-weight: 700; font-size: 13px;
   white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.2);
 }
@@ -272,3 +273,26 @@ body.gps #controls { max-width: calc(100vw - 24px); }
 .qbar { display: block; height: 6px; border-radius: 3px; background: rgba(0,0,0,.1); overflow: hidden; margin-top: 4px; }
 .qbar b { display: block; height: 100%; background: var(--leaf); }
 button.wide { width: 100%; margin-bottom: 8px; }
+
+/* ---- meteo ---- */
+#weather { position: fixed; inset: 0; pointer-events: none; z-index: 399; display: none; }
+body[data-weather=pioggia] #weather, body[data-weather=temporale] #weather {
+  display: block;
+  background: repeating-linear-gradient(105deg, transparent 0 14px, rgba(200,220,255,.35) 14px 15px, transparent 15px 31px);
+  background-size: 200px 200px; animation: rain .35s linear infinite;
+}
+body[data-weather=temporale] #weather { background-color: rgba(20,30,50,.25); animation-duration: .25s; }
+@keyframes rain { to { background-position: -40px 200px; } }
+body[data-weather=neve] #weather {
+  display: block;
+  background-image: radial-gradient(circle, #fff 1.5px, transparent 2px), radial-gradient(circle, rgba(255,255,255,.8) 1px, transparent 1.5px);
+  background-size: 60px 60px, 37px 37px; animation: snow 4s linear infinite;
+}
+@keyframes snow { to { background-position: 20px 60px, -10px 74px; } }
+body[data-weather=nebbia] #weather { display: block; background: radial-gradient(circle at 50% 50%, rgba(235,238,240,0) 70px, rgba(235,238,240,.75) 260px); }
+body[data-weather=nuvoloso] #weather { display: block; background: rgba(90,100,110,.12); }
+#bolt { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 402; }
+#bolt.on { animation: bolt .6s; }
+@keyframes bolt { 0%, 30% { opacity: .75; } 15% { opacity: .1; } 100% { opacity: 0; } }
+.ent.out span { filter: grayscale(1) brightness(.7) !important; animation: none !important; }
+.ent.poi span { font-size: 30px; background: rgba(255,255,255,.55); border-radius: 10px; padding: 3px; }

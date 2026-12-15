@@ -19,6 +19,8 @@
   const osmPending = new Set(), osmRetryAt = new Map();
   let running = false, lastT = 0, uiTimer = 0, visTimer = 0, wolfTimer = 0, saveTimer = 0;
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
+  let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
+  let fireT = 0, boltT = 10;
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
 
@@ -39,8 +41,9 @@
     s.c.nights = s.c.nights || 0;
     s.c.drinks = s.c.drinks || 0;
     s.c.fontanelle = s.c.fontanelle || [];
+    s.c.explore = s.c.explore || 0;
     s.q = s.q || { done: [] };
-    s.opt = Object.assign({ sound: true, vib: true }, s.opt || {});
+    s.opt = Object.assign({ sound: true, vib: true, realWeather: true }, s.opt || {});
     for (const st of s.structs) if (st.type === 'cassa' && !st.items) st.items = {};
     return s;
   }
@@ -110,11 +113,15 @@
     return e.kind === 'node' ? NODES[e.type] : e.kind === 'animal' ? ANIMALS[e.type] : STRUCTS[e.type];
   }
   function nearStruct(type, p = S.pos, r = STATION_RANGE) {
-    return S.structs.some(s => s.type === type && dist(s, p) <= r);
+    return S.structs.some(s => s.type === type && !s.out && dist(s, p) <= r);
   }
   function nearLight(p, extra = 0) {
-    return S.structs.some(s => (s.type === 'falo' && dist(s, p) <= 28 + extra) ||
-      (s.type === 'torcia' && dist(s, p) <= 12 + extra));
+    return S.structs.some(s => (s.type === 'falo' && !s.out && dist(s, p) <= 28 + extra) ||
+      (s.type === 'torcia' && !s.out && dist(s, p) <= 12 + extra));
+  }
+  function entName(e) {
+    const d = defOf(e);
+    return e.name ? `${d.name} · ${e.name}` : d.name;
   }
   function weaponDmg() {
     if (has('spadaFerro')) return 35;
@@ -159,9 +166,13 @@
   }
 
   // ---------- Entità e marker ----------
+  function refreshStruct(s) {
+    const e = ents.get('s' + s.id);
+    if (e && e.marker) { show(e, false); show(e, true); }
+  }
   function makeMarker(e) {
     const d = defOf(e);
-    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}`;
+    const cls = `ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}`;
     const m = L.marker([e.lat, e.lng], {
       icon: L.divIcon({ className: cls, html: `<span>${d.icon}</span><i class="hp"><b></b></i>`, iconSize: [40, 40], iconAnchor: [20, 20] }),
       keyboard: false, riseOnHover: false,
@@ -284,7 +295,7 @@
   function onEntityTap(e) {
     if (isGone(e)) return;
     if (S.gps && dist(e, S.pos) > GPS_RANGE) {
-      toast(`Avvicinati: ${defOf(e).name} è a ${Math.round(dist(e, S.pos))} m`);
+      toast(`Avvicinati: ${entName(e)} è a ${Math.round(dist(e, S.pos))} m`);
       return;
     }
     cancelGather();
@@ -384,6 +395,7 @@
       startGather(e, g.time * (S.energy < 10 ? 1.6 : 1), () => {
         const lost = give(g.items);
         for (const k in g.items) inc(S.c.gather, k, g.items[k] - (lost[k] || 0));
+        if (d.explore) { S.c.explore++; toast(`Hai esplorato: ${entName(e)}`); }
         SFX.play('pickup');
         S.dep[e.id] = now() + d.respawn * 1000;
         S.energy = Math.max(0, S.energy - 2);
@@ -410,7 +422,8 @@
       target = null;
     }
   }
-  const GATHER_SFX = { albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush' };
+  const GATHER_SFX = { albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush',
+    rottami: 'metal', rovine: 'stone', magazzino: 'bush', farmacia: 'bush' };
   function startGather(e, dur, done) {
     gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1 };
     $('#progress').hidden = false;
@@ -434,6 +447,15 @@
   }
   function structAction(e) {
     const s = e.ref;
+    if (s.out) {
+      if (!has('legno', 2)) return toast('Il fuoco è spento: servono 2 legno per riaccenderlo', 'warn');
+      if (isWet() && !covered(s)) return toast('Piove troppo: costruisci una tettoia 🛖 vicino al fuoco', 'warn');
+      pay({ legno: 2 });
+      s.out = false;
+      refreshStruct(s);
+      SFX.play('crackle', 0.4);
+      return toast(`${STRUCTS[s.type].name} riacceso 🔥`);
+    }
     switch (s.type) {
       case 'tenda': return sleep(s);
       case 'orto': {
@@ -632,9 +654,11 @@
     S.time += dt / DAY_LENGTH;
     if (S.time >= 1) { S.time -= 1; S.day++; S.c.nights++; toast(`Alba del giorno ${S.day}`); SFX.play('bird'); }
 
-    // bisogni
-    S.food -= dt / 5;
-    S.water -= dt / 3.5;
+    // bisogni (il meteo li modifica)
+    const fx = weatherEffects();
+    S.food -= dt / 5 * fx.food;
+    S.water -= dt / 3.5 * fx.water;
+    S.hp -= dt * fx.cold;
     if (S.food <= 0 || S.water <= 0) S.hp -= dt * 1.2;
     else if (S.food > 40 && S.water > 40) S.hp += dt / 3;
     S.food = clamp(S.food, 0, 100);
@@ -668,7 +692,7 @@
       const sp = SPEED * dir.l * (S.energy < 10 ? 0.55 : 1);
       S.pos = offsetM(S.pos, dir.x * sp * dt, dir.y * sp * dt);
       facing = Math.atan2(dir.y, dir.x);
-      S.energy = Math.max(0, S.energy - dt * 0.3);
+      S.energy = Math.max(0, S.energy - dt * 0.3 * fx.energy);
     } else if (!gather) {
       S.energy = Math.min(100, S.energy + dt * 2);
     }
@@ -693,6 +717,7 @@
     updateAnimals(dt);
     updateWolves(dt);
     ambience(dt);
+    weatherTick(dt);
 
     if (S.hp <= 0) die();
   }
@@ -774,6 +799,88 @@
     chip.innerHTML = `<b>📜</b> ${q.t} <span>${cur}/${q.n}</span>`;
   }
 
+  // ---------- Meteo ----------
+  const isWet = () => W.kind === 'pioggia' || W.kind === 'temporale' || W.kind === 'neve';
+  const covered = s => S.structs.some(t => t.type === 'tettoia' && dist(t, s) <= 8);
+  function simWeather() {
+    // meteo simulato, uguale per tutto il giorno di gioco
+    const r = rng(hash(S.day, Math.round(S.pos.lat * 10), Math.round(S.pos.lng * 10)));
+    const kind = pick(r, { sereno: 45, nuvoloso: 25, pioggia: 15, nebbia: 7, temporale: 5, neve: 3 });
+    const temp = kind === 'neve' ? -2 : Math.round(8 + r() * 22);
+    return { kind, temp, wind: Math.round(r() * 25), real: false, day: S.day };
+  }
+  async function updateWeather(force) {
+    if (!S.opt.realWeather) {
+      if (force || W.real || W.day !== S.day) setWeather(simWeather());
+      return;
+    }
+    const moved = !weatherPos || dist(weatherPos, S.pos) > 20000;
+    if (weatherBusy || (!force && !moved && now() - weatherAt < 15 * 60000)) return;
+    weatherBusy = true;
+    try {
+      const w = await fetchWeather(S.pos.lat, S.pos.lng);
+      weatherPos = { ...S.pos };
+      setWeather(w);
+    } catch (e) {
+      if (W.real || W.day !== S.day || force) setWeather(simWeather());
+    }
+    weatherAt = now();
+    weatherBusy = false;
+  }
+  function setWeather(w) {
+    const changed = w.kind !== W.kind;
+    W = w;
+    S.w = w;
+    document.body.dataset.weather = w.kind;
+    if (changed && running) toast(`Meteo: ${WEATHER[w.kind].name}, ${w.temp}°C${w.real ? ' (meteo reale)' : ''}`);
+  }
+  function weatherEffects() {
+    const fx = { water: 1, food: 1, energy: 1, cold: 0, notes: [] };
+    if (W.kind === 'pioggia' || W.kind === 'temporale') { fx.water = 0.6; fx.notes.push('la sete cala più piano'); fx.notes.push('la pioggia può spegnere i fuochi scoperti'); }
+    if (W.kind === 'temporale') { fx.energy = 1.5; fx.notes.push('ti stanchi di più'); }
+    if (W.kind === 'nebbia') fx.notes.push('vedi meno lontano');
+    if (W.temp >= 28) { fx.water *= 1.6; fx.notes.push('fa caldo: hai più sete'); }
+    if (W.temp <= 5) {
+      const warm = has('mantello') || nearLight(S.pos, 6);
+      if (!warm) { fx.food = 1.5; fx.cold = W.temp <= 0 ? 0.15 : 0; fx.notes.push(W.temp <= 0 ? 'gela: perdi salute senza mantello o fuoco' : 'fa freddo: hai più fame senza mantello o fuoco'); }
+      else fx.notes.push('fa freddo, ma sei al caldo');
+    }
+    return fx;
+  }
+  function weatherTick(dt) {
+    fireT -= dt;
+    if (fireT <= 0) {
+      fireT = 10;
+      if (W.kind === 'pioggia' || W.kind === 'temporale') {
+        for (const s of S.structs) {
+          if ((s.type === 'falo' || s.type === 'torcia') && !s.out && !covered(s) && Math.random() < 0.12) {
+            s.out = true;
+            refreshStruct(s);
+            if (dist(s, S.pos) < 200) toast(`La pioggia ha spento: ${STRUCTS[s.type].name}`, 'warn');
+          }
+        }
+      }
+      updateWeather(false);
+    }
+    if (W.kind === 'temporale') {
+      boltT -= dt;
+      if (boltT <= 0) {
+        boltT = 12 + Math.random() * 25;
+        const f = $('#bolt');
+        f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+        setTimeout(() => SFX.play('thunder'), 400 + Math.random() * 1500);
+      }
+    }
+    if (isWet() && W.kind !== 'neve' && Math.random() < dt * 2) SFX.play('rain', W.kind === 'temporale' ? 0.07 : 0.04);
+  }
+  function weatherInfo() {
+    const fx = weatherEffects();
+    modal(`<h2>${WEATHER[W.kind].icon} ${WEATHER[W.kind].name} · ${W.temp}°C</h2>
+      <p>${W.real ? 'Meteo reale della tua zona in questo momento.' : 'Meteo simulato (attiva il meteo reale dal menu).'} Vento ${W.wind} km/h.</p>
+      ${fx.notes.length ? '<ul class="howto">' + fx.notes.map(n => `<li>${n}</li>`).join('') + '</ul>' : '<p class="note">Nessun effetto particolare.</p>'}`,
+      [['Ok', null, 'primary']]);
+  }
+
   // ---------- Suoni d'ambiente ----------
   function ambience(dt) {
     ambT -= dt;
@@ -805,8 +912,9 @@
   }
   function actLabel(e) {
     const d = defOf(e);
-    if (e.kind === 'node') return d.water ? `💧 Bevi` : `✋ Raccogli · ${d.name}`;
+    if (e.kind === 'node') return d.water ? `💧 Bevi` : d.explore ? `🔎 Esplora · ${entName(e)}` : `✋ Raccogli · ${d.name}`;
     if (e.kind === 'animal') return `⚔️ Attacca · ${d.name}`;
+    if (e.ref && e.ref.out) return `🔥 Riaccendi · ${d.name}`;
     switch (e.type) {
       case 'tenda': return isNight() ? '😴 Dormi' : '😴 Riposa';
       case 'orto': return '🌱 Orto';
@@ -826,7 +934,8 @@
     }
     const h = hour();
     const hh = String(Math.floor(h)).padStart(2, '0'), mm = String(Math.floor((h % 1) * 60 / 10) * 10).padStart(2, '0');
-    $('#clock').textContent = `${isNight() ? '🌙' : '☀️'} ${hh}:${mm} · Giorno ${S.day}`;
+    const wi = W.kind === 'sereno' && isNight() ? '🌙' : WEATHER[W.kind].icon;
+    $('#clock').textContent = `${hh}:${mm} · G${S.day} · ${wi} ${W.temp}°`;
 
     // buio: rampa 19–21 e 5–7
     let dark;
@@ -836,7 +945,8 @@
     else dark = 0;
     const lit = nearLight(S.pos, 6);
     nightLight += ((lit ? 1 : 0) - nightLight) * 0.3;
-    const r0 = 60 + nightLight * 90, r1 = 170 + nightLight * 140;
+    const fog = W.kind === 'nebbia' ? 0.6 : 1;
+    const r0 = (60 + nightLight * 90) * fog, r1 = (170 + nightLight * 140) * fog;
     const n = $('#night');
     n.style.opacity = (dark * 0.8).toFixed(2);
     n.style.background = `radial-gradient(circle at 50% 50%, rgba(8,14,30,0) ${r0}px, rgba(8,14,30,.96) ${r1}px)`;
@@ -976,12 +1086,14 @@
   function openMenu() {
     modal(`<h2>Menu</h2>
       <label class="switch"><input type="checkbox" id="gpsToggle" ${S.gps ? 'checked' : ''}> <span>Modalità GPS: ti muovi camminando davvero</span></label>
+      <label class="switch"><input type="checkbox" id="wxToggle" ${S.opt.realWeather ? 'checked' : ''}> <span>Meteo reale della tua zona</span></label>
       <label class="switch"><input type="checkbox" id="sndToggle" ${S.opt.sound ? 'checked' : ''}> <span>Suoni</span></label>
       <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
       <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length}</p>
       <p class="note">Mappa © OpenStreetMap contributors. Dati reali di parchi, acque e fontanelle da OpenStreetMap.</p>`,
       [['Riprendi', null, 'primary'], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
+    $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
     $('#vibToggle').onchange = ev => { S.opt.vib = HAPTIC.on = ev.target.checked; if (HAPTIC.on) HAPTIC.buzz(40); };
   }
@@ -1060,6 +1172,8 @@
     updateVisibility();
     updateHud();
     if (S.gps) setGps(true);
+    if (S.w) setWeather(S.w);
+    updateWeather(true);
     resume();
     if (isNew) {
       modal(`<h2>Sopravvivi</h2>
@@ -1070,6 +1184,8 @@
           <li>Crea attrezzi e costruisci un falò 🔥 e una tenda ⛺ prima che arrivi la notte: i lupi 🐺 temono il fuoco.</li>
           <li>Lo zaino ha spazio limitato: costruisci una cassa 📦 per conservare il resto.</li>
           <li>Segui le missioni 📜 in alto per ricevere ricompense.</li>
+          <li>Esplora chiese, monumenti 🏛️, negozi 🏚️ e farmacie 💊 veri per trovare oggetti rari.</li>
+          <li>Il meteo è quello vero della tua zona: tocca l'orologio per vedere gli effetti.</li>
         </ul>
         <p class="note">Nei parchi e nei boschi reali trovi più risorse.</p>`, [['Inizia', null, 'primary']]);
     }
@@ -1113,6 +1229,7 @@
     addEventListener('pointerdown', () => SFX.unlock(), { passive: true });
     addEventListener('keydown', () => SFX.unlock());
     $('#quest').onclick = () => openSheet('quest');
+    $('#clock').onclick = () => running && weatherInfo();
     $('#menuBtn').onclick = () => running && openMenu();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { save(); running = false; }

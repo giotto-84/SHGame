@@ -24,7 +24,16 @@ const ITEMS = {
   spadaFerro:   { name: 'Spada di ferro',   icon: '🗡️', tool: true, tier: 2 },
   zainoPelle:   { name: 'Zaino di pelle',   icon: '🎒', tool: true, slots: 6 },
   zainoGrande:  { name: 'Zaino da viaggio', icon: '🧳', tool: true, slots: 8 },
+  mantello:     { name: 'Mantello di pelle', icon: '🧥', tool: true },
 };
+
+// Tira a sorte il bottino: [oggetto, quantità, probabilità]
+function rollLoot(table) {
+  const out = {};
+  for (const [k, n, p] of table) if (Math.random() < p) out[k] = (out[k] || 0) + n;
+  if (!Object.keys(out).length) { const [k, n] = table[0]; out[k] = n; }
+  return out;
+}
 
 // Quanti oggetti stanno in uno spazio dello zaino
 function stackOf(id) {
@@ -78,6 +87,26 @@ const NODES = {
     gather() { return { items: { fibra: 3 }, time: 0.8 }; },
   },
   sorgente: { name: 'Acqua', icon: '💧', cls: 'water', infinite: true, water: true },
+  // luoghi reali presi da OpenStreetMap
+  rovine: {
+    name: 'Rovine', icon: '🏛️', cls: 'poi', respawn: 900, explore: true,
+    gather() { return { items: rollLoot([['corda', 2, 0.6], ['benda', 1, 0.4], ['lingotto', 1, 0.35], ['pelle', 2, 0.4], ['ferroGrezzo', 2, 0.5], ['carneCotta', 1, 0.3]]), time: 2.5 }; },
+  },
+  magazzino: {
+    name: 'Negozio abbandonato', icon: '🏚️', cls: 'poi', respawn: 600, explore: true,
+    gather() { return { items: rollLoot([['bacche', 4, 0.8], ['acqua', 2, 0.6], ['carneCotta', 1, 0.5], ['stufato', 1, 0.25], ['corda', 1, 0.3]]), time: 2.2 }; },
+  },
+  farmacia: {
+    name: 'Farmacia abbandonata', icon: '💊', cls: 'poi', respawn: 900, explore: true,
+    gather() { return { items: rollLoot([['benda', 2, 0.9], ['benda', 1, 0.5], ['acqua', 1, 0.5]]), time: 2.0 }; },
+  },
+  rottami: {
+    name: 'Rottami', icon: '⚙️', cls: 'poi', respawn: 400,
+    gather(inv) {
+      const t = inv.picconeFerro ? 1.0 : inv.piccone ? 1.6 : 2.6;
+      return { items: rollLoot([['ferroGrezzo', 2, 0.9], ['pietra', 2, 0.6], ['lingotto', 1, 0.12]]), time: t };
+    },
+  },
   fontanella: { name: 'Fontanella', icon: '⛲', infinite: true, water: true },
 };
 
@@ -95,6 +124,7 @@ const RECIPES = [
   { id: 'piccone', out: { piccone: 1 }, in: { legno: 3, pietra: 3, corda: 1 }, once: true },
   { id: 'lancia', out: { lancia: 1 }, in: { legno: 4, pietra: 1, corda: 1 }, once: true },
   { id: 'borraccia', out: { borraccia: 1 }, in: { pelle: 2, corda: 1 }, once: true },
+  { id: 'mantello', out: { mantello: 1 }, in: { pelle: 5, fibra: 3, corda: 1 }, once: true },
   { id: 'zainoPelle', out: { zainoPelle: 1 }, in: { pelle: 4, corda: 2 }, once: true },
   { id: 'carneCotta', out: { carneCotta: 1 }, in: { carne: 1 }, needs: 'falo' },
   { id: 'stufato', out: { stufato: 1 }, in: { carne: 1, bacche: 2, acqua: 1 }, needs: 'falo' },
@@ -111,6 +141,7 @@ const STRUCTS = {
   fornace: { name: 'Fornace', icon: '🧱', cost: { pietra: 15, legno: 4 }, desc: 'Fonde il ferro grezzo in lingotti.' },
   cassa:   { name: 'Cassa', icon: '📦', cost: { legno: 12, pietra: 2 }, desc: 'Conserva i tuoi oggetti (24 spazi).' },
   tenda:   { name: 'Tenda', icon: '⛺', cost: { legno: 10, fibra: 8, pelle: 3 }, desc: 'Dormi fino al mattino. Rinasci qui se muori.' },
+  tettoia: { name: 'Tettoia', icon: '🛖', cost: { legno: 8, fibra: 4 }, desc: 'Ripara dalla pioggia il falò qui vicino (8 m).' },
   orto:    { name: 'Orto', icon: '🌱', cost: { legno: 6, fibra: 4, bacche: 5 }, desc: 'Produce bacche ogni 3 minuti.' },
   torcia:  { name: 'Torcia', icon: '🕯️', cost: { legno: 2, fibra: 1 }, desc: 'Un po\' di luce nella notte.' },
   recinto: { name: 'Recinto', icon: '🚧', cost: { legno: 3 }, desc: 'Decorazione per il tuo accampamento.' },
@@ -138,11 +169,13 @@ const QUESTS = [
   { id: 'pietra', t: 'Raccogli 6 pietre', n: 6, p: c => c.gather.pietra || 0, r: { legno: 4 } },
   { id: 'ascia', t: 'Crea un\'ascia di pietra', n: 1, p: (c, S) => Math.max(c.craft.ascia || 0, S.inv.ascia ? 1 : 0), r: { bacche: 4 } },
   { id: 'bevi', t: 'Bevi a una fonte d\'acqua', n: 1, p: c => c.drinks, r: { bacche: 3 } },
+  { id: 'esplora', t: 'Esplora un luogo abbandonato (🏛️ 🏚️ 💊)', n: 1, p: c => c.explore, r: { corda: 1 } },
   { id: 'falo', t: 'Costruisci un falò', n: 1, p: c => c.build.falo || 0, r: { legno: 5 } },
   { id: 'caccia', t: 'Caccia un animale', n: 1, p: c => Object.values(c.kill).reduce((a, b) => a + b, 0), r: { corda: 1 } },
   { id: 'cucina', t: 'Cucina della carne sul falò', n: 1, p: c => (c.craft.carneCotta || 0) + (c.craft.stufato || 0), r: { carneCotta: 1 } },
   { id: 'notte', t: 'Sopravvivi a una notte', n: 1, p: c => c.nights, r: { benda: 1 } },
   { id: 'tenda', t: 'Costruisci una tenda', n: 1, p: c => c.build.tenda || 0, r: { pelle: 2 } },
+  { id: 'mantello', t: 'Crea un mantello di pelle per il freddo', n: 1, p: (c, S) => Math.max(c.craft.mantello || 0, S.inv.mantello ? 1 : 0), r: { bacche: 4 } },
   { id: 'piccone', t: 'Crea un piccone', n: 1, p: (c, S) => Math.max(c.craft.piccone || 0, S.inv.piccone ? 1 : 0), r: { corda: 1 } },
   { id: 'cassa', t: 'Costruisci una cassa', n: 1, p: c => c.build.cassa || 0, r: { legno: 6 } },
   { id: 'ferro', t: 'Estrai 4 ferro grezzo', n: 4, p: c => c.gather.ferroGrezzo || 0, r: { carneCotta: 2 } },
@@ -151,8 +184,27 @@ const QUESTS = [
   { id: 'banco', t: 'Costruisci un banco da lavoro', n: 1, p: c => c.build.banco || 0, r: { pietra: 6 } },
   { id: 'fornace', t: 'Costruisci una fornace', n: 1, p: c => c.build.fornace || 0, r: { legno: 6 } },
   { id: 'lingotti', t: 'Fondi 3 lingotti di ferro', n: 3, p: c => c.craft.lingotto || 0, r: { benda: 2 } },
+  { id: 'esplora5', t: 'Esplora 5 luoghi abbandonati', n: 5, p: c => c.explore, r: { lingotto: 1 } },
   { id: 'orto', t: 'Costruisci un orto', n: 1, p: c => c.build.orto || 0, r: { bacche: 6 } },
   { id: 'lupi', t: 'Sconfiggi 3 lupi', n: 3, p: c => c.kill.lupo || 0, r: { pelle: 3 } },
   { id: 'spada', t: 'Crea una spada di ferro', n: 1, p: (c, S) => Math.max(c.craft.spadaFerro || 0, S.inv.spadaFerro ? 1 : 0), r: { stufato: 2 } },
   { id: 'giorni', t: 'Sopravvivi fino al giorno 7', n: 7, p: (c, S) => S.day, r: { lingotto: 2 } },
 ];
+
+// Meteo: codici WMO (open-meteo.com) -> tipo di tempo
+const WEATHER = {
+  sereno:    { name: 'Sereno', icon: '☀️', night: '🌙' },
+  nuvoloso:  { name: 'Nuvoloso', icon: '☁️' },
+  nebbia:    { name: 'Nebbia', icon: '🌫️' },
+  pioggia:   { name: 'Pioggia', icon: '🌧️' },
+  temporale: { name: 'Temporale', icon: '⛈️' },
+  neve:      { name: 'Neve', icon: '🌨️' },
+};
+function weatherKind(code) {
+  if (code <= 1) return 'sereno';
+  if (code <= 3) return 'nuvoloso';
+  if (code === 45 || code === 48) return 'nebbia';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'neve';
+  if (code >= 95) return 'temporale';
+  return 'pioggia';
+}
