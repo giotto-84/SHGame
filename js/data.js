@@ -22,7 +22,21 @@ const ITEMS = {
   asciaFerro:   { name: 'Ascia di ferro',   icon: '🪓', tool: true, tier: 2 },
   picconeFerro: { name: 'Piccone di ferro', icon: '⛏️', tool: true, tier: 2 },
   spadaFerro:   { name: 'Spada di ferro',   icon: '🗡️', tool: true, tier: 2 },
+  zainoPelle:   { name: 'Zaino di pelle',   icon: '🎒', tool: true, slots: 6 },
+  zainoGrande:  { name: 'Zaino da viaggio', icon: '🧳', tool: true, slots: 8 },
 };
+
+// Quanti oggetti stanno in uno spazio dello zaino
+function stackOf(id) {
+  const it = ITEMS[id];
+  if (it.stack) return it.stack;
+  if (it.tool) return 1;
+  if (id === 'acqua') return 5;
+  if (it.use) return 10;
+  return 20;
+}
+const BASE_SLOTS = 12;
+const CHEST_SLOTS = 24;
 
 // Risorse raccoglibili sulla mappa.
 // gather(inv) -> { items, time } oppure { error }
@@ -81,18 +95,21 @@ const RECIPES = [
   { id: 'piccone', out: { piccone: 1 }, in: { legno: 3, pietra: 3, corda: 1 }, once: true },
   { id: 'lancia', out: { lancia: 1 }, in: { legno: 4, pietra: 1, corda: 1 }, once: true },
   { id: 'borraccia', out: { borraccia: 1 }, in: { pelle: 2, corda: 1 }, once: true },
+  { id: 'zainoPelle', out: { zainoPelle: 1 }, in: { pelle: 4, corda: 2 }, once: true },
   { id: 'carneCotta', out: { carneCotta: 1 }, in: { carne: 1 }, needs: 'falo' },
   { id: 'stufato', out: { stufato: 1 }, in: { carne: 1, bacche: 2, acqua: 1 }, needs: 'falo' },
   { id: 'lingotto', out: { lingotto: 1 }, in: { ferroGrezzo: 2, legno: 1 }, needs: 'fornace' },
   { id: 'asciaFerro', out: { asciaFerro: 1 }, in: { legno: 2, lingotto: 2, corda: 1 }, needs: 'banco', once: true },
   { id: 'picconeFerro', out: { picconeFerro: 1 }, in: { legno: 2, lingotto: 3, corda: 1 }, needs: 'banco', once: true },
   { id: 'spadaFerro', out: { spadaFerro: 1 }, in: { lingotto: 4, legno: 1, pelle: 1 }, needs: 'banco', once: true },
+  { id: 'zainoGrande', out: { zainoGrande: 1 }, in: { pelle: 6, corda: 3, lingotto: 1 }, needs: 'banco', once: true },
 ];
 
 const STRUCTS = {
   falo:    { name: 'Falò', icon: '🔥', cost: { legno: 5, pietra: 3 }, desc: 'Cucina il cibo, fa luce e tiene lontani i lupi.' },
   banco:   { name: 'Banco da lavoro', icon: '🛠️', cost: { legno: 10, pietra: 4 }, desc: 'Serve per gli attrezzi di ferro.' },
   fornace: { name: 'Fornace', icon: '🧱', cost: { pietra: 15, legno: 4 }, desc: 'Fonde il ferro grezzo in lingotti.' },
+  cassa:   { name: 'Cassa', icon: '📦', cost: { legno: 12, pietra: 2 }, desc: 'Conserva i tuoi oggetti (24 spazi).' },
   tenda:   { name: 'Tenda', icon: '⛺', cost: { legno: 10, fibra: 8, pelle: 3 }, desc: 'Dormi fino al mattino. Rinasci qui se muori.' },
   orto:    { name: 'Orto', icon: '🌱', cost: { legno: 6, fibra: 4, bacche: 5 }, desc: 'Produce bacche ogni 3 minuti.' },
   torcia:  { name: 'Torcia', icon: '🕯️', cost: { legno: 2, fibra: 1 }, desc: 'Un po\' di luce nella notte.' },
@@ -110,4 +127,32 @@ const CITIES = [
   ['Firenze · Boboli', 43.7625, 11.2480], ['Bologna · Giardini Margherita', 44.4830, 11.3530],
   ['Venezia · Giardini', 45.4290, 12.3580], ['Palermo · La Favorita', 38.1650, 13.3450],
   ['Bari · Lungomare', 41.1171, 16.8719], ['Genova · Villetta Di Negro', 44.4120, 8.9380],
+];
+
+// Missioni: p(c, S) restituisce i progressi, n è l'obiettivo.
+// c = contatori della partita (raccolto, creato, costruito, abbattuto…)
+const QUESTS = [
+  { id: 'fibra', t: 'Raccogli 6 fibra dall\'erba alta', n: 6, p: c => c.gather.fibra || 0, r: { bacche: 4 } },
+  { id: 'corda', t: 'Crea una corda', n: 1, p: c => c.craft.corda || 0, r: { fibra: 3 } },
+  { id: 'legno', t: 'Raccogli 10 legno', n: 10, p: c => c.gather.legno || 0, r: { corda: 1 } },
+  { id: 'pietra', t: 'Raccogli 6 pietre', n: 6, p: c => c.gather.pietra || 0, r: { legno: 4 } },
+  { id: 'ascia', t: 'Crea un\'ascia di pietra', n: 1, p: (c, S) => Math.max(c.craft.ascia || 0, S.inv.ascia ? 1 : 0), r: { bacche: 4 } },
+  { id: 'bevi', t: 'Bevi a una fonte d\'acqua', n: 1, p: c => c.drinks, r: { bacche: 3 } },
+  { id: 'falo', t: 'Costruisci un falò', n: 1, p: c => c.build.falo || 0, r: { legno: 5 } },
+  { id: 'caccia', t: 'Caccia un animale', n: 1, p: c => Object.values(c.kill).reduce((a, b) => a + b, 0), r: { corda: 1 } },
+  { id: 'cucina', t: 'Cucina della carne sul falò', n: 1, p: c => (c.craft.carneCotta || 0) + (c.craft.stufato || 0), r: { carneCotta: 1 } },
+  { id: 'notte', t: 'Sopravvivi a una notte', n: 1, p: c => c.nights, r: { benda: 1 } },
+  { id: 'tenda', t: 'Costruisci una tenda', n: 1, p: c => c.build.tenda || 0, r: { pelle: 2 } },
+  { id: 'piccone', t: 'Crea un piccone', n: 1, p: (c, S) => Math.max(c.craft.piccone || 0, S.inv.piccone ? 1 : 0), r: { corda: 1 } },
+  { id: 'cassa', t: 'Costruisci una cassa', n: 1, p: c => c.build.cassa || 0, r: { legno: 6 } },
+  { id: 'ferro', t: 'Estrai 4 ferro grezzo', n: 4, p: c => c.gather.ferroGrezzo || 0, r: { carneCotta: 2 } },
+  { id: 'zaino', t: 'Crea uno zaino di pelle', n: 1, p: (c, S) => Math.max(c.craft.zainoPelle || 0, S.inv.zainoPelle ? 1 : 0), r: { corda: 2 } },
+  { id: 'fontanelle', t: 'Bevi a 3 fontanelle vere diverse', n: 3, p: c => c.fontanelle.length, r: { stufato: 1 } },
+  { id: 'banco', t: 'Costruisci un banco da lavoro', n: 1, p: c => c.build.banco || 0, r: { pietra: 6 } },
+  { id: 'fornace', t: 'Costruisci una fornace', n: 1, p: c => c.build.fornace || 0, r: { legno: 6 } },
+  { id: 'lingotti', t: 'Fondi 3 lingotti di ferro', n: 3, p: c => c.craft.lingotto || 0, r: { benda: 2 } },
+  { id: 'orto', t: 'Costruisci un orto', n: 1, p: c => c.build.orto || 0, r: { bacche: 6 } },
+  { id: 'lupi', t: 'Sconfiggi 3 lupi', n: 3, p: c => c.kill.lupo || 0, r: { pelle: 3 } },
+  { id: 'spada', t: 'Crea una spada di ferro', n: 1, p: (c, S) => Math.max(c.craft.spadaFerro || 0, S.inv.spadaFerro ? 1 : 0), r: { stufato: 2 } },
+  { id: 'giorni', t: 'Sopravvivi fino al giorno 7', n: 7, p: (c, S) => S.day, r: { lingotto: 2 } },
 ];

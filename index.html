@@ -34,6 +34,7 @@
     <div id="clock"></div>
     <button id="menuBtn" aria-label="Menu">☰</button>
   </div>
+  <button id="quest" hidden></button>
   <div id="netinfo" hidden>Carico la mappa reale…</div>
 </header>
 
@@ -55,6 +56,8 @@
     <button data-tab="inv">Zaino</button>
     <button data-tab="craft">Crea</button>
     <button data-tab="build">Costruisci</button>
+    <button data-tab="quest">Missioni</button>
+    <button data-tab="chest" hidden>Cassa</button>
     <button class="close" aria-label="Chiudi">✕</button>
   </div>
   <div class="body"></div>
@@ -77,6 +80,7 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/data.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/world.js"></script>
 <script src="js/game.js"></script>
 </body>

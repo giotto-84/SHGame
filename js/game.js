@@ -18,7 +18,7 @@
   let lastChunkPos = null, osmBusy = false;
   const osmPending = new Set(), osmRetryAt = new Map();
   let running = false, lastT = 0, uiTimer = 0, visTimer = 0, wolfTimer = 0, saveTimer = 0;
-  let facing = 0, moving = false, nightLight = 0;
+  let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
 
@@ -31,6 +31,20 @@
       stats: { kills: 0, crafted: 0, built: 0 },
     };
   }
+  // aggiunge i campi nuovi ai salvataggi delle versioni precedenti
+  function migrate(s) {
+    s.stats = s.stats || { kills: 0, crafted: 0, built: 0 };
+    s.c = s.c || {};
+    for (const k of ['gather', 'craft', 'build', 'kill']) s.c[k] = s.c[k] || {};
+    s.c.nights = s.c.nights || 0;
+    s.c.drinks = s.c.drinks || 0;
+    s.c.fontanelle = s.c.fontanelle || [];
+    s.q = s.q || { done: [] };
+    s.opt = Object.assign({ sound: true, vib: true }, s.opt || {});
+    for (const st of s.structs) if (st.type === 'cassa' && !st.items) st.items = {};
+    return s;
+  }
+  const inc = (obj, k, n = 1) => { obj[k] = (obj[k] || 0) + n; };
   function save() {
     if (!S) return;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
@@ -51,6 +65,41 @@
   const has = (it, n = 1) => (S.inv[it] || 0) >= n;
   function addItems(items, mult = 1) {
     for (const k in items) S.inv[k] = (S.inv[k] || 0) + items[k] * mult;
+  }
+  function slotsUsed(inv) {
+    let n = 0;
+    for (const k in inv) if (inv[k] > 0) n += Math.ceil(inv[k] / stackOf(k));
+    return n;
+  }
+  function capacity() {
+    let c = BASE_SLOTS;
+    for (const k in ITEMS) if (ITEMS[k].slots && has(k)) c += ITEMS[k].slots;
+    return c;
+  }
+  // quanti pezzi di k entrano ancora in inv
+  function roomFor(inv, cap, k) {
+    const st = stackOf(k), n = inv[k] || 0;
+    const partial = n % st ? st - (n % st) : 0;
+    return partial + Math.max(0, cap - slotsUsed(inv)) * st;
+  }
+  // aggiunge ciò che entra nello zaino; restituisce ciò che non entra
+  function give(items) {
+    const lost = {};
+    for (const k in items) {
+      const fit = Math.min(items[k], roomFor(S.inv, capacity(), k));
+      if (fit > 0) S.inv[k] = (S.inv[k] || 0) + fit;
+      if (items[k] - fit > 0) lost[k] = items[k] - fit;
+    }
+    if (Object.keys(lost).length) toast(`Zaino pieno! Perso: ${itemsText(lost)}`, 'warn');
+    return lost;
+  }
+  function fitsAll(items) {
+    const tmp = { ...S.inv };
+    for (const k in items) {
+      if (roomFor(tmp, capacity(), k) < items[k]) return false;
+      tmp[k] = (tmp[k] || 0) + items[k];
+    }
+    return true;
   }
   function canPay(cost) { return Object.keys(cost).every(k => has(k, cost[k])); }
   function pay(cost) { for (const k in cost) { S.inv[k] -= cost[k]; if (S.inv[k] <= 0) delete S.inv[k]; } }
@@ -296,6 +345,7 @@
       if (k === 'i') openSheet('inv');
       if (k === 'c') openSheet('craft');
       if (k === 'b') openSheet('build');
+      if (k === 'm') openSheet('quest');
       if (k === 'escape') closeSheet();
     });
     addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()));
@@ -312,20 +362,29 @@
       if (d.water) {
         startGather(e, 0.7, () => {
           S.water = Math.min(100, S.water + 40);
+          S.c.drinks++;
+          if (e.type === 'fontanella' && !S.c.fontanelle.includes(e.id)) S.c.fontanelle.push(e.id);
           let msg = '+40 sete';
           if (has('borraccia')) {
-            const before = S.inv.acqua || 0;
-            S.inv.acqua = Math.max(before, 5);
-            if (S.inv.acqua > before) msg += `  +${S.inv.acqua - before} 💧`;
+            const want = Math.max(0, 5 - (S.inv.acqua || 0));
+            const n = Math.min(want, roomFor(S.inv, capacity(), 'acqua'));
+            if (n > 0) { S.inv.acqua = (S.inv.acqua || 0) + n; msg += `  +${n} 💧`; }
           }
+          SFX.play('drink');
           floatText(msg, 'blue');
         });
         return;
       }
       const g = d.gather(S.inv);
-      if (g.error) { toast(g.error, 'warn'); target = null; return; }
+      if (g.error) { toast(g.error, 'warn'); SFX.play('error'); target = null; return; }
+      if (Object.keys(g.items).every(k => roomFor(S.inv, capacity(), k) <= 0)) {
+        toast('Zaino pieno! Usa una cassa o butta qualcosa', 'warn'); SFX.play('error');
+        target = null; return;
+      }
       startGather(e, g.time * (S.energy < 10 ? 1.6 : 1), () => {
-        addItems(g.items);
+        const lost = give(g.items);
+        for (const k in g.items) inc(S.c.gather, k, g.items[k] - (lost[k] || 0));
+        SFX.play('pickup');
         S.dep[e.id] = now() + d.respawn * 1000;
         S.energy = Math.max(0, S.energy - 2);
         show(e, false);
@@ -339,6 +398,7 @@
       e.aggro = true;
       S.energy = Math.max(0, S.energy - 1);
       floatText('-' + dmg, 'red');
+      SFX.play('hit'); HAPTIC.buzz(15);
       if (e.marker) {
         const el = e.marker.getElement();
         if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
@@ -350,14 +410,17 @@
       target = null;
     }
   }
+  const GATHER_SFX = { albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush' };
   function startGather(e, dur, done) {
-    gather = { ent: e, t: 0, dur, done };
+    gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1 };
     $('#progress').hidden = false;
   }
   function killAnimal(e) {
     const d = ANIMALS[e.type];
-    addItems(d.drops);
+    give(d.drops);
     S.stats.kills++;
+    inc(S.c.kill, e.type);
+    SFX.play('pickup');
     toast(`${d.name} abbattuto: ${itemsText(d.drops)}`);
     e.dead = true;
     show(e, false);
@@ -376,14 +439,18 @@
       case 'orto': {
         const left = ORTO_TIME * 1000 - (now() - s.t);
         if (left <= 0) {
-          addItems({ bacche: 4 });
+          give({ bacche: 4 });
           s.t = now();
+          SFX.play('bush');
           floatText('+4 🫐');
         } else toast(`L'orto sarà pronto tra ${Math.ceil(left / 1000)} s`);
         return;
       }
       case 'falo': case 'banco': case 'fornace':
         return openSheet('craft');
+      case 'cassa':
+        chestId = s.id;
+        return openSheet('chest');
       default:
         toast(STRUCTS[s.type].name);
     }
@@ -397,6 +464,7 @@
       S.food = Math.max(5, S.food - 15);
       S.water = Math.max(5, S.water - 20);
       S.hp = Math.min(100, S.hp + 30);
+      S.c.nights++;
       clearWolves();
       fadeScreen();
       toast(`Buongiorno! Giorno ${S.day}`);
@@ -421,6 +489,7 @@
     if (u.food) S.food = clamp(S.food + u.food, 0, 100);
     if (u.water) S.water = clamp(S.water + u.water, 0, 100);
     if (u.hp) S.hp = clamp(S.hp + u.hp, 0, 100);
+    SFX.play(it.verb === 'Bevi' ? 'drink' : it.verb === 'Mangia' ? 'eat' : 'pickup');
     floatText(`${it.icon} ${it.verb.toLowerCase()}`);
     renderSheet();
   }
@@ -428,9 +497,12 @@
     if (r.needs && !nearStruct(r.needs)) return toast(`Devi essere vicino a: ${STRUCTS[r.needs].name}`, 'warn');
     if (!canPay(r.in)) return toast('Materiali insufficienti', 'warn');
     pay(r.in);
+    if (!fitsAll(r.out)) { addItems(r.in); SFX.play('error'); return toast('Zaino pieno: fai spazio prima di creare', 'warn'); }
     addItems(r.out);
     S.stats.crafted++;
     const id = Object.keys(r.out)[0];
+    inc(S.c.craft, id);
+    SFX.play('craft'); HAPTIC.buzz(20);
     toast(`Creato: ${ITEMS[id].name} ${ITEMS[id].icon}`);
     renderSheet();
   }
@@ -442,6 +514,9 @@
     if (near) return toast('Troppo vicino a un\'altra struttura: spostati un po\'', 'warn');
     pay(d.cost);
     const s = { id: S.nextId++, type, lat: p.lat, lng: p.lng, t: now() };
+    if (type === 'cassa') s.items = {};
+    inc(S.c.build, type);
+    SFX.play('build'); HAPTIC.buzz([30, 40, 30]);
     S.structs.push(s);
     const e = structEnt(s);
     ents.set(e.id, e);
@@ -456,12 +531,13 @@
     const i = S.structs.findIndex(s => s.id === id);
     if (i < 0) return;
     const s = S.structs[i];
+    if (s.items && Object.keys(s.items).length) return toast('Svuota la cassa prima di smontarla', 'warn');
     S.structs.splice(i, 1);
     const e = ents.get('s' + id);
     if (e) { show(e, false); ents.delete(e.id); if (target === e) target = null; }
     const refund = {};
     for (const [k, n] of Object.entries(STRUCTS[s.type].cost)) { const r = Math.floor(n / 2); if (r) refund[k] = r; }
-    addItems(refund);
+    give(refund);
     toast(`Smontato: ${STRUCTS[s.type].name}` + (Object.keys(refund).length ? ` (recuperi ${itemsText(refund)})` : ''));
     renderSheet();
     save();
@@ -480,6 +556,7 @@
     const w = initEnt({ id: 'w' + (wolfN++), kind: 'animal', type: 'lupo', lat: p.lat, lng: p.lng, wolf: true });
     wolves.push(w);
     ents.set(w.id, w);
+    SFX.play('howl', 0.12);
   }
   function updateWolves(dt) {
     wolfTimer -= dt;
@@ -517,7 +594,7 @@
           e.cd = 1.1;
           S.hp -= d.dmg;
           $('#hurt').classList.remove('on'); void $('#hurt').offsetWidth; $('#hurt').classList.add('on');
-          if (navigator.vibrate) navigator.vibrate(60);
+          SFX.play('hurt'); HAPTIC.buzz(70);
         }
         if (dp > 45 && !d.hostile) e.aggro = false;
       } else if (d.shy && dp < 10) {
@@ -553,7 +630,7 @@
   function update(dt) {
     // tempo
     S.time += dt / DAY_LENGTH;
-    if (S.time >= 1) { S.time -= 1; S.day++; toast(`Alba del giorno ${S.day}`); }
+    if (S.time >= 1) { S.time -= 1; S.day++; S.c.nights++; toast(`Alba del giorno ${S.day}`); SFX.play('bird'); }
 
     // bisogni
     S.food -= dt / 5;
@@ -599,6 +676,11 @@
     // raccolta
     if (gather) {
       gather.t += dt;
+      const beat = Math.floor(gather.t / 0.45);
+      if (gather.sfx && beat !== gather.beat && gather.t < gather.dur - 0.1) {
+        gather.beat = beat; SFX.play(gather.sfx);
+        if (beat === 0) HAPTIC.buzz(8);
+      }
       $('#progress b').style.width = Math.min(100, 100 * gather.t / gather.dur) + '%';
       if (gather.t >= gather.dur) {
         const g = gather;
@@ -610,6 +692,7 @@
 
     updateAnimals(dt);
     updateWolves(dt);
+    ambience(dt);
 
     if (S.hp <= 0) die();
   }
@@ -619,6 +702,7 @@
     S.hp = 0;
     clearWolves();
     target = null; moveTo = null; cancelGather(); setDest(null);
+    SFX.play('die'); HAPTIC.buzz([100, 60, 200]);
     modal(`<h2>Sei svenuto</h2><p>Hai resistito fino al giorno ${S.day}. Rinascerai al tuo punto di riposo e perderai metà delle risorse che avevi con te.</p>`,
       [['Rinasci', respawn, 'primary']]);
   }
@@ -669,6 +753,37 @@
     requestAnimationFrame(frame);
   }
 
+  // ---------- Missioni ----------
+  function activeQuests() {
+    return QUESTS.filter(q => !S.q.done.includes(q.id)).slice(0, 3);
+  }
+  function checkQuests() {
+    for (const q of activeQuests()) {
+      if (q.p(S.c, S) < q.n) continue;
+      S.q.done.push(q.id);
+      const lost = give(q.r);
+      SFX.play('quest'); HAPTIC.buzz([40, 60, 40]);
+      toast(`✅ Missione completata: ${q.t}`, 'quest');
+      if (!Object.keys(lost).length) setTimeout(() => toast(`Ricompensa: ${itemsText(q.r)}`, 'quest'), 400);
+      if (!$('#sheet').hidden) renderSheet();
+    }
+    const q = activeQuests()[0], chip = $('#quest');
+    if (!q) { chip.hidden = true; return; }
+    chip.hidden = false;
+    const cur = Math.min(q.n, q.p(S.c, S));
+    chip.innerHTML = `<b>📜</b> ${q.t} <span>${cur}/${q.n}</span>`;
+  }
+
+  // ---------- Suoni d'ambiente ----------
+  function ambience(dt) {
+    ambT -= dt;
+    if (ambT > 0) return;
+    ambT = 0.12;
+    const fire = S.structs.find(s => s.type === 'falo' && dist(s, S.pos) < 30);
+    if (fire && Math.random() < 0.45) SFX.play('crackle', 0.12 * (1 - dist(fire, S.pos) / 30));
+    if (Math.random() < 0.02) SFX.play(isNight() ? 'cricket' : 'bird');
+  }
+
   // ---------- HUD ----------
   function nearestInteractable() {
     // priorità: animali che ti attaccano, poi risorse e strutture, poi prede
@@ -683,6 +798,7 @@
         const threat = e.aggro || (ANIMALS[e.type].hostile && isNight());
         score += threat ? -100 : 30;
       }
+      if (e.kind === 'struct') score -= 6;
       if (score < bs) { bs = score; best = e; }
     }
     return best;
@@ -730,6 +846,7 @@
     if (actEnt && !gather) { act.hidden = false; act.textContent = actLabel(actEnt); }
     else act.hidden = true;
     if (!$('#sheet').hidden && $('#sheet').dataset.tab === 'craft') refreshCraftNeeds();
+    checkQuests();
   }
 
   // ---------- Pannelli ----------
@@ -738,6 +855,7 @@
     sh.hidden = false;
     sh.dataset.tab = tab;
     for (const b of document.querySelectorAll('#sheet .tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+    $('#sheet .tabs [data-tab=chest]').hidden = tab !== 'chest';
     renderSheet();
   }
   function closeSheet() { $('#sheet').hidden = true; }
@@ -752,14 +870,42 @@
     const tab = sh.dataset.tab;
     if (tab === 'inv') {
       const ids = Object.keys(ITEMS).filter(k => S.inv[k] > 0);
-      if (!ids.length) { body.innerHTML = '<p class="empty">Lo zaino è vuoto. Tocca alberi, rocce e cespugli sulla mappa per raccogliere.</p>'; return; }
-      body.innerHTML = '<div class="grid">' + ids.map(k => {
+      const used = slotsUsed(S.inv), cap = capacity();
+      const head = `<div class="cap ${used >= cap ? 'full' : ''}"><span>Spazi usati ${used}/${cap}</span><i><b style="width:${Math.min(100, 100 * used / cap)}%"></b></i></div>`;
+      if (!ids.length) { body.innerHTML = head + '<p class="empty">Lo zaino è vuoto. Tocca alberi, rocce e cespugli sulla mappa per raccogliere.</p>'; return; }
+      body.innerHTML = head + '<div class="grid">' + ids.map(k => {
         const it = ITEMS[k];
-        return `<div class="slot"><span class="ic">${it.icon}</span><span class="nm">${it.name}</span>` +
-          `<span class="ct">${it.tool ? 'attrezzo' : '×' + S.inv[k]}</span>` +
+        return `<div class="slot"><button class="drop" data-drop="${k}" aria-label="Butta ${it.name}">✕</button>` +
+          `<span class="ic">${it.icon}</span><span class="nm">${it.name}</span>` +
+          `<span class="ct">${it.tool ? 'attrezzo' : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
           (it.use ? `<button data-use="${k}">${it.verb}</button>` : '') + '</div>';
       }).join('') + '</div>' +
-      `<p class="note">Danno in attacco: ${weaponDmg()} · Abbattuti: ${S.stats.kills} · Oggetti creati: ${S.stats.crafted}</p>`;
+      `<p class="note">Ogni spazio contiene fino a 20 materiali o 10 cibi. Danno in attacco: ${weaponDmg()} · Animali abbattuti: ${S.stats.kills}</p>`;
+    } else if (tab === 'quest') {
+      const act = activeQuests().map(q => q.id);
+      body.innerHTML = '<p class="note">Completa le missioni per ottenere ricompense. Ne hai fino a 3 attive alla volta.</p>' +
+        QUESTS.map(q => {
+          const done = S.q.done.includes(q.id), on = act.includes(q.id);
+          if (!done && !on) return '';
+          const cur = Math.min(q.n, q.p(S.c, S));
+          return `<div class="row quest ${done ? 'done' : ''}"><span class="ic">${done ? '✅' : '📜'}</span><div class="mid"><b>${q.t}</b>` +
+            `<div class="cost"><span>${done ? 'Completata' : `${cur}/${q.n}`}</span><span>Premio: ${itemsText(q.r)}</span></div>` +
+            (done ? '' : `<i class="qbar"><b style="width:${100 * cur / q.n}%"></b></i>`) + '</div></div>';
+        }).join('') +
+        `<p class="note">Missioni completate: ${S.q.done.length}/${QUESTS.length}</p>`;
+    } else if (tab === 'chest') {
+      const ch = S.structs.find(x => x.id === chestId);
+      if (!ch || dist(ch, S.pos) > STATION_RANGE) { body.innerHTML = '<p class="empty">Avvicinati a una cassa per usarla.</p>'; return; }
+      const list = (inv, act) => {
+        const ids = Object.keys(ITEMS).filter(k => inv[k] > 0);
+        if (!ids.length) return '<p class="empty">Vuoto</p>';
+        return '<div class="grid">' + ids.map(k => `<div class="slot"><span class="ic">${ITEMS[k].icon}</span>` +
+          `<span class="nm">${ITEMS[k].name}</span><span class="ct">×${inv[k]}</span>` +
+          `<button data-${act}="${k}">${act === 'put' ? 'Metti' : 'Prendi'}</button></div>`).join('') + '</div>';
+      };
+      body.innerHTML = `<h3>📦 Cassa · ${slotsUsed(ch.items)}/${CHEST_SLOTS} spazi</h3>` + list(ch.items, 'take') +
+        `<h3>🎒 Zaino · ${slotsUsed(S.inv)}/${capacity()} spazi</h3>` +
+        `<button class="ghost wide" data-putall="1">Metti tutti i materiali nella cassa</button>` + list(S.inv, 'put');
     } else if (tab === 'craft') {
       body.innerHTML = RECIPES.map(r => {
         const id = Object.keys(r.out)[0], it = ITEMS[id];
@@ -780,6 +926,21 @@
         `<button class="ghost" data-demo="${s.id}">Smonta</button></div>`).join('') : '');
     }
   }
+  function dropItem(k) {
+    const it = ITEMS[k];
+    modal(`<h2>Buttare ${it.icon} ${it.name}?</h2><p>Butti via ${S.inv[k]} pezzi. Non potrai recuperarli.</p>`,
+      [['Annulla'], ['Butta', () => { delete S.inv[k]; renderSheet(); }, 'danger']]);
+  }
+  function moveChest(k, put, quiet) {
+    const ch = S.structs.find(x => x.id === chestId);
+    if (!ch || dist(ch, S.pos) > STATION_RANGE) return toast('Sei troppo lontano dalla cassa', 'warn');
+    const from = put ? S.inv : ch.items, to = put ? ch.items : S.inv;
+    const n = Math.min(from[k] || 0, roomFor(to, put ? CHEST_SLOTS : capacity(), k));
+    if (n <= 0) { if (!quiet) toast(put ? 'La cassa è piena' : 'Zaino pieno', 'warn'); return; }
+    from[k] -= n; if (from[k] <= 0) delete from[k];
+    to[k] = (to[k] || 0) + n;
+    if (!quiet) { SFX.play('pickup'); renderSheet(); }
+  }
   function refreshCraftNeeds() {
     for (const el of document.querySelectorAll('#sheet [data-need]')) el.classList.toggle('ok', nearStruct(el.dataset.need));
   }
@@ -792,6 +953,13 @@
       else if (b.dataset.craft) craft(RECIPES.find(r => r.id === b.dataset.craft));
       else if (b.dataset.build) build(b.dataset.build);
       else if (b.dataset.demo) demolish(+b.dataset.demo);
+      else if (b.dataset.drop) dropItem(b.dataset.drop);
+      else if (b.dataset.put) moveChest(b.dataset.put, true);
+      else if (b.dataset.take) moveChest(b.dataset.take, false);
+      else if (b.dataset.putall) {
+        for (const k of Object.keys(S.inv)) if (!ITEMS[k].tool && !ITEMS[k].use) moveChest(k, true, true);
+        renderSheet();
+      }
       else if (b.classList.contains('close')) closeSheet();
     });
     for (const b of document.querySelectorAll('#bar button[data-open]')) {
@@ -808,10 +976,14 @@
   function openMenu() {
     modal(`<h2>Menu</h2>
       <label class="switch"><input type="checkbox" id="gpsToggle" ${S.gps ? 'checked' : ''}> <span>Modalità GPS: ti muovi camminando davvero</span></label>
+      <label class="switch"><input type="checkbox" id="sndToggle" ${S.opt.sound ? 'checked' : ''}> <span>Suoni</span></label>
+      <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
       <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length}</p>
       <p class="note">Mappa © OpenStreetMap contributors. Dati reali di parchi, acque e fontanelle da OpenStreetMap.</p>`,
       [['Riprendi', null, 'primary'], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
+    $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
+    $('#vibToggle').onchange = ev => { S.opt.vib = HAPTIC.on = ev.target.checked; if (HAPTIC.on) HAPTIC.buzz(40); };
   }
   function goHome() {
     if (S.gps) return toast('In modalità GPS devi camminare fino a casa!');
@@ -877,8 +1049,9 @@
   }
 
   function startGame(state, isNew) {
-    S = state;
-    S.stats = S.stats || { kills: 0, crafted: 0, built: 0 };
+    S = migrate(state);
+    SFX.on = S.opt.sound;
+    HAPTIC.on = S.opt.vib;
     $('#start').hidden = true;
     document.body.classList.add('playing');
     initMap(S.pos);
@@ -895,6 +1068,8 @@
           <li>Tocca alberi 🌳, rocce 🪨, erba 🌿 e cespugli 🫐 per raccogliere materiali.</li>
           <li>Bevi all'acqua 💧 e alle fontanelle ⛲ vere della tua città, mangia bacche e carne.</li>
           <li>Crea attrezzi e costruisci un falò 🔥 e una tenda ⛺ prima che arrivi la notte: i lupi 🐺 temono il fuoco.</li>
+          <li>Lo zaino ha spazio limitato: costruisci una cassa 📦 per conservare il resto.</li>
+          <li>Segui le missioni 📜 in alto per ricevere ricompense.</li>
         </ul>
         <p class="note">Nei parchi e nei boschi reali trovi più risorse.</p>`, [['Inizia', null, 'primary']]);
     }
@@ -935,6 +1110,9 @@
     setupJoystick();
     setupKeys();
     setupSheet();
+    addEventListener('pointerdown', () => SFX.unlock(), { passive: true });
+    addEventListener('keydown', () => SFX.unlock());
+    $('#quest').onclick = () => openSheet('quest');
     $('#menuBtn').onclick = () => running && openMenu();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { save(); running = false; }
@@ -949,5 +1127,5 @@
   boot();
 
   // per i test
-  window.__shg = { get S() { return S; }, ents, wolves, openSheet };
+  window.__shg = { get S() { return S; }, ents, wolves, openSheet, capacity, slotsUsed };
 })();
