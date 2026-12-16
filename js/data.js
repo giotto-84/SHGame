@@ -18,7 +18,7 @@ const ITEMS = {
   ascia:        { name: 'Ascia di pietra',  icon: '🪓', tool: true, slot: 'arma', dmg: 10 },
   piccone:      { name: 'Piccone di pietra', icon: '⛏️', tool: true, slot: 'arma', dmg: 8 },
   lancia:       { name: 'Lancia',           icon: '🔱', tool: true, slot: 'arma', dmg: 18 },
-  borraccia:    { name: 'Borraccia',        icon: '🫗', tool: true },
+  borraccia:    { name: 'Borraccia',        icon: '🫗', tool: true, slot: 'cintura' },
   asciaFerro:   { name: 'Ascia di ferro',   icon: '🪓', tool: true, tier: 2, slot: 'arma', dmg: 16 },
   picconeFerro: { name: 'Piccone di ferro', icon: '⛏️', tool: true, tier: 2, slot: 'arma', dmg: 12 },
   spadaFerro:   { name: 'Spada di ferro',   icon: '🗡️', tool: true, tier: 2, slot: 'arma', dmg: 35 },
@@ -53,8 +53,11 @@ const SLOTS = {
   piedi: { name: 'Piedi', icon: '🥾' },
   arma: { name: 'Mano (arma)', icon: '⚔️' },
   accessorio: { name: 'Accessorio', icon: '📿' },
+  cintura: { name: 'Cintura', icon: '🫗' },
   zaino: { name: 'Zaino', icon: '🎒' },
 };
+// borraccia: sorsi d'acqua che non occupano spazio nello zaino
+const FLASK_MAX = 5, FLASK_SIP = 35;
 // possiede l'oggetto nello zaino o addosso
 function own(S, k) { return (S.inv[k] || 0) > 0 || Object.values(S.eq || {}).includes(k); }
 
@@ -378,8 +381,14 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.9.0';
+const GAME_VERSION = '0.9.1';
 const CHANGELOG = [
+  { v: '0.9.1', t: 'Comodità', items: [
+    'Borraccia 🫗: 5 sorsi d\'acqua che non occupano spazio; si riempie alle fonti, si beve toccando la barra blu',
+    'Costruzioni: scegli tu dove metterle (tocca la mappa o trascina), muri uno dopo l\'altro',
+    'Menu più grandi e ordinati: schede a icone, Crea diviso per categorie con filtro',
+    'Personaggio più veloce (+50%), animali in proporzione',
+  ] },
   { v: '0.9.0', t: 'Mondo vivo', items: [
     'Mappa del mondo 🗺️ con luoghi scoperti e segnaposto',
     'Stagioni reali: inverno, primavera, estate, autunno',

@@ -34,7 +34,7 @@
   <div class="stats">
     <div class="st" id="st-hp" title="Salute"><i>❤️</i><span><b></b></span></div>
     <div class="st" id="st-food" title="Fame"><i>🍖</i><span><b></b></span></div>
-    <div class="st" id="st-water" title="Sete"><i>💧</i><span><b></b></span></div>
+    <div class="st" id="st-water" title="Sete (tocca per bere dalla borraccia)"><i>💧</i><span><b></b></span><em id="flaskN" hidden></em></div>
     <div class="st" id="st-energy" title="Energia"><i>⚡</i><span><b></b></span></div>
   </div>
   <div class="side">
@@ -53,6 +53,7 @@
 <div id="fishbox" hidden><p></p><button>Tira!</button></div>
 
 <div id="joy" aria-label="Levetta di movimento"><div id="knob"></div></div>
+<div id="placebar" hidden><p id="placeMsg"></p><div><button id="placeNo">Annulla</button><button id="placeOk" class="primary">✅ Costruisci qui</button></div></div>
 <div id="controls">
   <button id="act2" hidden>🎣 Pesca</button>
   <button id="act" hidden></button>
@@ -66,13 +67,13 @@
 
 <section id="sheet" hidden>
   <div class="tabs">
-    <button data-tab="inv">Zaino</button>
-    <button data-tab="eq">Addosso</button>
-    <button data-tab="skill">Abilità</button>
-    <button data-tab="craft">Crea</button>
-    <button data-tab="build">Costruisci</button>
-    <button data-tab="quest">Missioni</button>
-    <button data-tab="chest" hidden>Cassa</button>
+    <button data-tab="inv"><i>🎒</i>Zaino</button>
+    <button data-tab="eq"><i>🧍</i>Addosso</button>
+    <button data-tab="skill"><i>⭐</i>Abilità</button>
+    <button data-tab="craft"><i>🔨</i>Crea</button>
+    <button data-tab="build"><i>🏕️</i>Costruisci</button>
+    <button data-tab="quest"><i>📜</i>Missioni</button>
+    <button data-tab="chest" hidden><i>📦</i>Cassa</button>
     <button class="close" aria-label="Chiudi">✕</button>
   </div>
   <div class="body"></div>

@@ -4,7 +4,8 @@
   const SAVE_KEY = 'shg-save-v1';
   const VIEW_RANGE = 420;   // metri entro cui mostrare le entità
   const GPS_RANGE = 25;     // in modalità GPS si interagisce da più lontano
-  const SPEED = 5;          // m/s
+  const SPEED = 7.5;        // m/s
+  const ANIMAL_SPEED = 1.45; // gli animali accelerano insieme al giocatore
   const $ = s => document.querySelector(s);
   const now = () => Date.now();
 
@@ -62,6 +63,16 @@
     for (const st of s.structs) if (st.type === 'cassa' && !st.items) st.items = {};
     s.c.sailed = s.c.sailed || 0;
     s.c.walked = s.c.walked || 0;
+    s.flask = s.flask || 0;
+    if (s.inv.borraccia > 0 && !s.eq.cintura) {
+      s.eq.cintura = 'borraccia';
+      s.inv.borraccia--; if (!s.inv.borraccia) delete s.inv.borraccia;
+    }
+    // l'acqua nello zaino finisce nella borraccia
+    if (s.eq.cintura === 'borraccia' && s.inv.acqua > 0) {
+      const n = Math.min(FLASK_MAX - s.flask, s.inv.acqua);
+      s.flask += n; s.inv.acqua -= n; if (!s.inv.acqua) delete s.inv.acqua;
+    }
     s.c.trades = s.c.trades || 0;
     s.pins = s.pins || [];
     s.found = s.found || [];
@@ -494,6 +505,15 @@
     setDest(null);
   }
   function onMapTap(ev) {
+    if (placing) {
+      // sposta la struttura dove hai toccato (entro la distanza massima)
+      let q = { lat: ev.latlng.lat, lng: ev.latlng.lng };
+      const dd = dist(S.pos, q);
+      if (dd > PLACE_RANGE) { const v = vecM(S.pos, q); q = offsetM(S.pos, v.x / dd * (PLACE_RANGE - 1), v.y / dd * (PLACE_RANGE - 1)); }
+      placing.p = q;
+      refreshPlace();
+      return;
+    }
     if (!running || S.gps) return;
     cancelGather();
     target = null;
@@ -571,11 +591,7 @@
           S.c.drinks++;
           if (e.type === 'fontanella' && !S.c.fontanelle.includes(e.id)) { S.c.fontanelle.push(e.id); discover(e); }
           let msg = '+40 sete';
-          if (has('borraccia')) {
-            const want = Math.max(0, 5 - (S.inv.acqua || 0));
-            const n = Math.min(want, roomFor(S.inv, capacity(), 'acqua'));
-            if (n > 0) { S.inv.acqua = (S.inv.acqua || 0) + n; msg += `  +${n} 💧`; }
-          }
+          if (owns('borraccia') && S.flask < FLASK_MAX) { S.flask = FLASK_MAX; msg += '  · borraccia piena 🫗'; }
           SFX.play('drink');
           floatText(msg, 'blue');
         });
@@ -786,6 +802,17 @@
     const f = $('#fade');
     f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
   }
+  function drinkFlask() {
+    if (!owns('borraccia')) return toast('Crea una borraccia 🫗 per portarti dietro l\'acqua', 'warn');
+    if (!S.flask) return toast('La borraccia è vuota: riempila bevendo a una fonte 💧 o fontanella ⛲', 'warn');
+    if (S.water >= 97) return toast('Non hai sete');
+    S.flask--;
+    S.water = Math.min(100, S.water + FLASK_SIP);
+    SFX.play('drink'); HAPTIC.buzz(15);
+    floatText(`🫗 +${FLASK_SIP} sete · restano ${S.flask}`, 'blue');
+    updateHud();
+    renderSheet();
+  }
   function useItem(id) {
     const it = ITEMS[id];
     if (!it.use || !has(id)) return;
@@ -821,39 +848,96 @@
     if (sl && !S.eq[sl] && equip(id, true)) setTimeout(() => toast(`${sl === 'arma' ? 'Impugni' : sl === 'zaino' ? 'Usi' : 'Indossi'}: ${ITEMS[id].name}`), 300);
     renderSheet();
   }
-  function build(type) {
-    const d = STRUCTS[type], cost = costOf(d);
-    if (!canPay(cost)) return toast('Materiali insufficienti', 'warn');
-    let p = offsetM(S.pos, Math.cos(facing) * 6, Math.sin(facing) * 6);
-    const small = d.wall || d.trap;
-    const blocked = q => S.structs.some(s => dist(s, q) < (small && (STRUCTS[s.type].wall || STRUCTS[s.type].trap) ? 2.6 : 4.5));
-    if (small) {
-      // i muri si mettono in fila, perpendicolari alla direzione in cui guardi
+  // ---- costruzione: scegli tu dove mettere la struttura ----
+  const PLACE_RANGE = 60;
+  let placing = null;
+  function placeBlocked(type, q) {
+    const d = STRUCTS[type], small = d.wall || d.trap;
+    return S.structs.some(s => dist(s, q) < (small && (STRUCTS[s.type].wall || STRUCTS[s.type].trap) ? 2.6 : 4.5));
+  }
+  // posto suggerito: davanti a te (i muri in fila, perpendicolari a dove guardi)
+  function suggestSpot(type) {
+    const d = STRUCTS[type];
+    if (d.wall || d.trap) {
       const px = -Math.sin(facing), py = Math.cos(facing);
       const base = offsetM(S.pos, Math.cos(facing) * 4, Math.sin(facing) * 4);
-      p = null;
       for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
         const q = offsetM(base, px * k * 2.8, py * k * 2.8);
-        if (!blocked(q)) { p = q; break; }
+        if (!placeBlocked(type, q)) return q;
       }
-      if (!p) return toast('Non c\'è spazio qui: spostati un po\'', 'warn');
-    } else if (blocked(p)) {
-      // cerca un posto libero intorno a te
-      p = null;
-      search: for (const r of [6, 9, 12]) {
-        for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) {
-          const q = offsetM(S.pos, Math.cos(facing + da) * r, Math.sin(facing + da) * r);
-          if (!blocked(q)) { p = q; break search; }
-        }
-      }
-      if (!p) return toast('Non c\'è spazio qui: spostati un po\'', 'warn');
     }
+    for (const r of [6, 9, 12]) {
+      for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) {
+        const q = offsetM(S.pos, Math.cos(facing + da) * r, Math.sin(facing + da) * r);
+        if (!placeBlocked(type, q)) return q;
+      }
+    }
+    return offsetM(S.pos, Math.cos(facing) * 6, Math.sin(facing) * 6);
+  }
+  function placeProblem() {
+    if (!placing) return null;
+    const q = placing.p;
+    if (dist(q, S.pos) > PLACE_RANGE) return 'Troppo lontano da te';
+    if (TERRAIN.isWater(q)) return 'Non si costruisce in acqua';
+    if (placeBlocked(placing.type, q)) return 'Troppo vicino a un\'altra struttura';
+    if (!canPay(costOf(STRUCTS[placing.type]))) return 'Materiali insufficienti';
+    return null;
+  }
+  function refreshPlace() {
+    if (!placing) return;
+    placing.ghost.setLatLng([placing.p.lat, placing.p.lng]);
+    const err = placeProblem();
+    const el = placing.ghost.getElement();
+    if (el) el.classList.toggle('bad', !!err);
+    $('#placeMsg').textContent = err ? `⚠️ ${err}` : `${STRUCTS[placing.type].icon} ${STRUCTS[placing.type].name}: tocca la mappa o trascina per spostarla`;
+    $('#placeOk').disabled = !!err;
+  }
+  function build(type) {
+    const d = STRUCTS[type];
+    if (!canPay(costOf(d))) return toast('Materiali insufficienti', 'warn');
+    cancelPlace();
+    closeSheet();
+    target = null; moveTo = null; setDest(null); cancelGather();
+    const p = suggestSpot(type);
+    const ghost = L.marker([p.lat, p.lng], {
+      icon: L.divIcon({ className: `ghost ent k-struct t-${type}${d.wall ? ' wall' : ''} has-art`, html: `<span>${art(type) || d.icon}</span>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
+      draggable: true, keyboard: false, zIndexOffset: 1000,
+    }).addTo(map);
+    ghost.on('drag', () => { const ll = ghost.getLatLng(); placing.p = { lat: ll.lat, lng: ll.lng }; refreshPlace(); });
+    placing = { type, p, ghost };
+    document.body.classList.add('placing');
+    $('#placebar').hidden = false;
+    refreshPlace();
+  }
+  function cancelPlace() {
+    if (!placing) return;
+    placing.ghost.remove();
+    placing = null;
+    document.body.classList.remove('placing');
+    $('#placebar').hidden = true;
+  }
+  function confirmPlace() {
+    if (!placing || placeProblem()) return;
+    const { type, p } = placing, d = STRUCTS[type];
+    doBuild(type, p);
+    // muri e trappole: si continua a piazzare il prossimo accanto
+    if ((d.wall || d.trap) && canPay(costOf(d))) {
+      const px = -Math.sin(facing), py = Math.cos(facing);
+      let q = offsetM(p, px * 2.8, py * 2.8);
+      if (placeBlocked(type, q)) q = offsetM(p, -px * 2.8, -py * 2.8);
+      placing.p = q;
+      refreshPlace();
+      toast('Metti il prossimo, oppure premi Fine');
+      $('#placeNo').textContent = 'Fine';
+    } else cancelPlace();
+  }
+  function doBuild(type, p) {
+    const d = STRUCTS[type], cost = costOf(d);
     pay(cost);
     const s = { id: S.nextId++, type, lat: p.lat, lng: p.lng, t: now() };
     if (type === 'cassa') s.items = {};
     if (d.hp) { s.hp = d.hp; if (d.wall && P('costruttore')) s.hp = s.max = Math.round(d.hp * 1.5); }
     addXp('arte', 8);
-    if (d.trap) s.uses = d.uses;
     inc(S.c.build, type);
     SFX.play('build'); HAPTIC.buzz([30, 40, 30]);
     S.structs.push(s);
@@ -864,7 +948,6 @@
     if (ONLINE.user) ONLINE.shareStruct(s).catch(() => {});
     if (type === 'tenda') S.home = { lat: s.lat, lng: s.lng };
     toast(`Costruito: ${d.name} ${d.icon}`);
-    if (small) renderSheet(); else closeSheet();
     save();
   }
   function demolish(id) {
@@ -1007,7 +1090,7 @@
       const dp = dist(e, S.pos);
       if (dp > VIEW_RANGE + 50) continue;
       e.cd = Math.max(0, e.cd - dt);
-      let dir = null, spd = d.speed;
+      let dir = null, spd = d.speed * ANIMAL_SPEED;
       if (d.territorial && dp < d.territorial && !e.aggro) { e.aggro = true; SFX.play('hurt'); toast(`${d.icon} ${d.name} ti attacca!`, 'warn'); }
       const hunting = (d.hostile && night) || e.aggro;
       if (trapTick(e, d)) continue;
@@ -1194,6 +1277,7 @@
 
   function die() {
     running = false;
+    cancelPlace();
     S.hp = 0;
     if (S.siege) { S.siege = null; toast('L\'assedio è fallito…', 'warn'); }
     clearWolves();
@@ -1484,6 +1568,9 @@
       el.querySelector('b').style.width = v + '%';
       el.classList.toggle('low', v < 25);
     }
+    const fl = $('#flaskN');
+    if (owns('borraccia')) { fl.hidden = false; fl.textContent = S.flask; fl.classList.toggle('empty', !S.flask); }
+    else fl.hidden = true;
     const h = hour();
     const hh = String(Math.floor(h)).padStart(2, '0'), mm = String(Math.floor((h % 1) * 60 / 10) * 10).padStart(2, '0');
     const wi = W.kind === 'sereno' && isNight() ? '🌙' : WEATHER[W.kind].icon;
@@ -1525,6 +1612,7 @@
     checkQuests();
     tutorialTick();
     merchantTick();
+    if (placing) refreshPlace();
   }
 
   // ---------- Pannelli ----------
@@ -1551,12 +1639,12 @@
       const slotBtn = sl => {
         const k = S.eq[sl];
         return `<button class="eqslot ${k ? 'full' : ''}" data-uneq="${k ? sl : ''}"><span class="ic">${k ? itemArt(k) : `<i>${SLOTS[sl].icon}</i>`}</span>` +
-          `<small>${SLOTS[sl].name}</small><b>${k ? ITEMS[k].name : 'vuoto'}</b>` +
+          `<small>${SLOTS[sl].name}</small><b>${k ? ITEMS[k].name : 'vuoto'}${k === 'borraccia' ? ` · ${S.flask}/${FLASK_MAX}` : ''}</b>` +
           (k && DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${Math.min(100, 100 * durOf(k) / maxDur(k))}%"></b></i>` : '') + '</button>';
       };
       const wear = Object.keys(ITEMS).filter(k => S.inv[k] > 0 && ITEMS[k].slot);
       const spd = Math.round((Math.max(0.6, 1 + gear('speed')) * (P('maratoneta') ? 1.1 : 1) - 1) * 100);
-      body.innerHTML = `<div class="doll"><div class="col">${['testa', 'corpo', 'piedi'].map(slotBtn).join('')}</div>` +
+      body.innerHTML = `<div class="doll"><div class="col">${['testa', 'corpo', 'cintura', 'piedi'].map(slotBtn).join('')}</div>` +
         `<div class="fig">${playerArt(S.eq)}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
         `<div class="stats4"><span>⚔️ Danno <b>${weaponDmg()}</b></span><span>🛡️ Difesa <b>${Math.round(armorCut() * 100 + (P('pelleDura') ? 15 : 0))}%</b></span>` +
         `<span>🔥 Calore <b>${gear('warm')}</b></span><span>👟 Velocità <b>${spd >= 0 ? '+' : ''}${spd}%</b></span></div>` +
@@ -1565,17 +1653,9 @@
           `<div class="desc">${S.pet.down && S.pet.down > now() ? `Si sta riprendendo a casa (${Math.ceil((S.pet.down - now()) / 60000)} min)` : `Salute ${Math.round(S.pet.hp)}/${S.pet.max} · ti difende dai nemici`}</div></div>` +
           `<button class="ghost" data-petname="1">Nome</button></div>` : '') +
         (wear.length ? '<h3>Nello zaino</h3>' + wear.map(k => {
-          const it = ITEMS[k], info = [];
-          if (it.dmg) info.push(`⚔️ ${it.dmg}`);
-          if (it.armor) info.push(`🛡️ ${it.armor}`);
-          if (it.warm) info.push(`🔥 ${it.warm}`);
-          if (it.speed) info.push(`👟 ${it.speed > 0 ? '+' : ''}${Math.round(it.speed * 100)}%`);
-          if (it.slots) info.push(`+${it.slots} spazi`);
-          if (it.sun) info.push('☀️ protegge dal sole');
-          if (it.light) info.push('💡 vedi di notte');
-          if (it.dmgMul) info.push(`+${Math.round((it.dmgMul - 1) * 100)}% danno`);
-          return `<div class="row small"><span class="ic">${itemArt(k)}</span><div class="mid"><b>${it.name}</b><div class="desc">${SLOTS[it.slot].name} · ${info.join(' · ')}</div></div>` +
-            `<button data-equip="${k}">${it.slot === 'arma' ? 'Impugna' : it.slot === 'zaino' ? 'Usa' : 'Indossa'}</button></div>`;
+          const it = ITEMS[k];
+          return `<div class="row small"><span class="ic">${itemArt(k)}</span><div class="mid"><b>${it.name}</b><div class="desc">${SLOTS[it.slot].name} · ${itemInfo(k)}</div></div>` +
+            `<button data-equip="${k}">${equipVerb(it)}</button></div>`;
         }).join('') : '<p class="empty">Crea vestiti, armi e accessori nella scheda Crea 🔨</p>');
     } else if (tab === 'skill') {
       body.innerHTML = `<div class="pts ${S.pts ? 'on' : ''}">⭐ Punti talento: <b>${S.pts}</b><small>Ne guadagni uno a ogni livello. Fai le cose per migliorare.</small></div>` +
@@ -1593,7 +1673,11 @@
     } else if (tab === 'inv') {
       const ids = Object.keys(ITEMS).filter(k => S.inv[k] > 0);
       const used = slotsUsed(S.inv), cap = capacity();
-      const head = `<div class="cap ${used >= cap ? 'full' : ''}"><span>Spazi usati ${used}/${cap}</span><i><b style="width:${Math.min(100, 100 * used / cap)}%"></b></i></div>`;
+      const head = `<div class="cap ${used >= cap ? 'full' : ''}"><span>Spazi usati ${used}/${cap}</span><i><b style="width:${Math.min(100, 100 * used / cap)}%"></b></i></div>` +
+        (owns('borraccia') ? `<div class="row small flaskrow"><span class="ic">${itemArt('borraccia')}</span><div class="mid"><b>Borraccia · ${S.flask}/${FLASK_MAX} sorsi</b>` +
+          `<div class="sips">${Array.from({ length: FLASK_MAX }, (_, i) => `<i class="${i < S.flask ? 'on' : ''}"></i>`).join('')}</div>` +
+          `<div class="desc">${S.flask ? 'Tocca Bevi o la barra blu in alto' : 'Vuota: si riempie quando bevi a una fonte'}</div></div>` +
+          `<button data-flask="1" ${S.flask ? '' : 'disabled'}>Bevi</button></div>` : '');
       if (!ids.length) { body.innerHTML = head + '<p class="empty">Lo zaino è vuoto. Tocca alberi, rocce e cespugli sulla mappa per raccogliere.</p>'; return; }
       body.innerHTML = head + '<div class="grid">' + ids.map(k => {
         const it = ITEMS[k];
@@ -1602,7 +1686,7 @@
           (DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${Math.min(100, 100 * durOf(k) / maxDur(k))}%"></b></i>` : '') +
           `<span class="ct">${it.tool ? (DURABILITY[k] ? `${durOf(k)}/${maxDur(k)} usi` : 'attrezzo') : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
           (it.use ? `<button data-use="${k}">${it.verb}</button>` : '') +
-          (it.slot ? `<button data-equip="${k}">${it.slot === 'arma' ? 'Impugna' : it.slot === 'zaino' ? 'Usa' : 'Indossa'}</button>` : '') +
+          (it.slot ? `<button data-equip="${k}">${equipVerb(it)}</button>` : '') +
           (DURABILITY[k] && durOf(k) < maxDur(k) && nearStruct('banco') ? `<button data-repair="${k}">Ripara</button>` : '') + '</div>';
       }).join('') + '</div>' +
       eqRepair() +
@@ -1633,14 +1717,26 @@
         `<h3>🎒 Zaino · ${slotsUsed(S.inv)}/${capacity()} spazi</h3>` +
         `<button class="ghost wide" data-putall="1">Metti tutti i materiali nella cassa</button>` + list(S.inv, 'put');
     } else if (tab === 'craft') {
-      body.innerHTML = RECIPES.map(r => {
-        const id = Object.keys(r.out)[0], it = ITEMS[id];
-        const owned = r.once && owns(id);
-        return `<div class="row" data-r="${r.id}"><span class="ic">${itemArt(id)}</span><div class="mid"><b>${it.name}</b>` +
+      const only = !!S.opt.onlyCraftable;
+      const rowOf = r => {
+        const id = Object.keys(r.out)[0], it = ITEMS[id], info = itemInfo(id);
+        return `<div class="row" data-r="${r.id}"><span class="ic">${itemArt(id)}</span><div class="mid"><b>${it.name}${r.out[id] > 1 ? ` ×${r.out[id]}` : ''}</b>` +
+          (info ? `<div class="desc">${info}</div>` : '') +
           `<div class="cost">${costHtml(r.in)}</div>` +
           (r.needs ? `<div class="need" data-need="${r.needs}">Vicino a: ${STRUCTS[r.needs].icon} ${STRUCTS[r.needs].name}</div>` : '') +
-          `</div><button data-craft="${r.id}" ${owned || !canPay(r.in) ? 'disabled' : ''}>${owned ? 'Ce l\'hai' : 'Crea'}</button></div>`;
-      }).join('');
+          `</div><button data-craft="${r.id}" ${!canPay(r.in) ? 'disabled' : ''}>Crea</button></div>`;
+      };
+      const todo = RECIPES.filter(r => !(r.once && owns(Object.keys(r.out)[0])));
+      const done = RECIPES.filter(r => r.once && owns(Object.keys(r.out)[0]));
+      const shown = todo.filter(r => !only || (canPay(r.in) && (!r.needs || nearStruct(r.needs))));
+      let html = `<div class="filters"><button class="chip ${only ? '' : 'on'}" data-only="0">Tutto</button><button class="chip ${only ? 'on' : ''}" data-only="1">Solo quello che posso creare</button></div>`;
+      for (const cat of CRAFT_CATS) {
+        const list = shown.filter(r => craftCat(Object.keys(r.out)[0]) === cat[0]);
+        if (list.length) html += `<h3>${cat[1]}</h3>` + list.map(rowOf).join('');
+      }
+      if (!shown.length) html += '<p class="empty">Per ora non puoi creare niente qui: raccogli altri materiali o avvicinati a un falò, banco o fornace.</p>';
+      if (done.length) html += `<details class="owned"><summary>Già creati (${done.length})</summary><div class="ownedlist">${done.map(r => itemArt(Object.keys(r.out)[0])).join('')}</div></details>`;
+      body.innerHTML = html;
       refreshCraftNeeds();
     } else if (tab === 'build') {
       const near = S.structs.filter(s => dist(s, S.pos) < 30);
@@ -1651,6 +1747,32 @@
         `<div class="row small"><span class="ic">${art(s.type) || STRUCTS[s.type].icon}</span><div class="mid">${STRUCTS[s.type].name} · ${Math.round(dist(s, S.pos))} m</div>` +
         `<button class="ghost" data-demo="${s.id}">Smonta</button></div>`).join('') : '');
     }
+  }
+  function equipVerb(it) { return it.slot === 'arma' ? 'Impugna' : it.slot === 'zaino' ? 'Usa' : it.slot === 'cintura' ? 'Aggancia' : 'Indossa'; }
+  // descrizione breve di cosa fa un oggetto
+  function itemInfo(k) {
+    const it = ITEMS[k], info = [];
+    if (it.dmg) info.push(`⚔️ danno ${it.dmg}`);
+    if (it.armor) info.push(`🛡️ difesa ${it.armor}`);
+    if (it.warm) info.push(`🔥 calore ${it.warm}`);
+    if (it.speed) info.push(`👟 ${it.speed > 0 ? '+' : ''}${Math.round(it.speed * 100)}% velocità`);
+    if (it.slots) info.push(`🎒 +${it.slots} spazi`);
+    if (it.sun) info.push('☀️ ripara dal caldo');
+    if (it.light) info.push('💡 vedi di notte');
+    if (it.dmgMul) info.push(`+${Math.round((it.dmgMul - 1) * 100)}% danno`);
+    if (k === 'borraccia') info.push(`💧 ${FLASK_MAX} sorsi d'acqua senza occupare spazio`);
+    if (k === 'zattera' || k === 'barca') info.push(k === 'barca' ? '⛵ veloce sull\'acqua' : '🛶 naviga sull\'acqua');
+    if (k === 'canna') info.push('🎣 pesca in fiumi, laghi e mare');
+    if (it.use) for (const [s, v] of Object.entries(it.use)) info.push(`${{ food: '🍖 fame', water: '💧 sete', hp: '❤️ salute' }[s]} ${v > 0 ? '+' : ''}${v}`);
+    return info.join(' · ');
+  }
+  const CRAFT_CATS = [['tool', '🪓 Attrezzi e armi'], ['wear', '🧥 Vestiti e accessori'], ['food', '🍖 Cibo e cure'], ['mat', '🧱 Materiali']];
+  function craftCat(k) {
+    const it = ITEMS[k];
+    if (it.use) return 'food';
+    if (it.slot && it.slot !== 'arma') return 'wear';
+    if (it.tool) return 'tool';
+    return 'mat';
   }
   // attrezzi indossati da riparare (stanno addosso, non nello zaino)
   function eqRepair() {
@@ -1692,6 +1814,8 @@
       else if (b.dataset.equip) equip(b.dataset.equip);
       else if (b.dataset.uneq) unequip(b.dataset.uneq);
       else if (b.dataset.perk) unlockPerk(b.dataset.perk);
+      else if (b.dataset.flask) drinkFlask();
+      else if (b.dataset.only) { S.opt.onlyCraftable = b.dataset.only === '1'; renderSheet(); }
       else if (b.dataset.petname) askText('Nome del cane', '', S.pet.name, n => { if (n) S.pet.name = n.slice(0, 16); renderSheet(); });
       else if (b.dataset.put) moveChest(b.dataset.put, true);
       else if (b.dataset.take) moveChest(b.dataset.take, false);
@@ -1963,7 +2087,7 @@
     } else if (d > (foe ? 1.2 : 3)) {
       const v = vecM(petE, goal);
       dir = { x: v.x / d, y: v.y / d };
-      const step = Math.min(d - (foe ? 1.2 : 2.5), (foe || d > 8 ? 7.5 : 5.2) * dt);
+      const step = Math.min(d - (foe ? 1.2 : 2.5), (foe || d > 8 ? 11 : 7.6) * dt);
       if (step > 0) { const p = offsetM(petE, dir.x * step, dir.y * step); petE.lat = p.lat; petE.lng = p.lng; }
     }
     petE.marker.setLatLng([petE.lat, petE.lng]);
@@ -2359,6 +2483,9 @@
     $('#clock').onclick = () => running && weatherInfo();
     $('#menuBtn').onclick = () => running && openMenu();
     $('#mapBtn').onclick = () => running && openWorldMap();
+    $('#st-water').onclick = () => running && drinkFlask();
+    $('#placeOk').onclick = confirmPlace;
+    $('#placeNo').onclick = () => { cancelPlace(); $('#placeNo').textContent = 'Annulla'; };
     $('#worldmap').addEventListener('click', onWorldMapClick);
     $('#tutSkip').onclick = () => { S.tut = TUTORIAL.length; $('#tut').hidden = true; $('#tutArrow').hidden = true; toast('Tutorial saltato: segui le missioni 📜'); };
     $('.beta').textContent = `Beta ${GAME_VERSION} · senza account la partita resta su questo dispositivo`;
@@ -2377,6 +2504,6 @@
   boot();
 
   // per i test
-  window.__shg = { openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

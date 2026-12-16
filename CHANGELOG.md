@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.9.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.9.1 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,13 @@ Versione attuale: **0.9.0 beta**. Il numero si vede nella schermata iniziale e n
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.9.1 · Comodità
+
+- Borraccia 🫗: 5 sorsi d'acqua che non occupano spazio; si riempie alle fonti, si beve toccando la barra blu
+- Costruzioni: scegli tu dove metterle (tocca la mappa o trascina), muri uno dopo l'altro
+- Menu più grandi e ordinati: schede a icone, Crea diviso per categorie con filtro
+- Personaggio più veloce (+50%), animali in proporzione
 
 ## 0.9.0 · Mondo vivo
 

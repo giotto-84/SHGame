@@ -201,6 +201,7 @@ function playerArt(eq = {}, opts = {}) {
   if (eq.corpo === 'armatura') g += `<path d="M23 33h18M23 39h18" stroke="#7d868e" stroke-width="1.5"/><circle cx="25" cy="27" r="4" fill="#9aa3ab" ${O}/>`;
   if (eq.corpo === 'mantello') g += `<path d="M24 25c4 4 12 4 16 0" fill="#8a5a35" ${O}/>`;
   g += `<path d="M23 41h18" stroke="#5a3a24" stroke-width="2.5"/>`;
+  if (eq.cintura === 'borraccia') g += `<path d="M26 37c-2 0-3 1-3 3v6c0 1 1 2 2 2h4c1 0 2-1 2-2v-6c0-2-1-3-3-3z" fill="#a8703f" ${O}/><rect x="25.5" y="35" width="3" height="2.5" fill="#5a3a24"/>`;
   if (eq.accessorio === 'amuleto') g += '<path d="M28 25l4 5 4-5" fill="none" stroke="#5a3a24" stroke-width="1.2"/><path d="M31 30l1 4 1-4z" fill="#f3ead8" stroke="#243320" stroke-width="1"/>';
   if (eq.accessorio === 'lanterna') g += `<circle cx="24" cy="47" r="9" fill="#ffd34d" opacity=".3"/><rect x="21" y="43" width="6" height="8" rx="1.5" fill="#3b3b3b" ${O}/><rect x="22.5" y="45" width="3" height="4" fill="#ffd34d"/>`;
   // testa
