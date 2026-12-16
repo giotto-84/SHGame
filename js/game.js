@@ -21,6 +21,7 @@
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
   let fireT = 0, boltT = 10, fish = null, wasNight = null;
+  let terr = null, rel = null, terrT = 0, swimming = false, sailing = false, drownT = 0, walkAcc = 0, playerKey = '';
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
 
@@ -31,6 +32,7 @@
       hp: 100, food: 100, water: 100, energy: 100,
       inv: {}, time: 0.08, day: 1, structs: [], dep: {}, gps: false, nextId: 1,
       stats: { kills: 0, crafted: 0, built: 0 },
+      eq: {}, xp: {}, perks: [], pts: 0,
     };
   }
   // aggiunge i campi nuovi ai salvataggi delle versioni precedenti
@@ -55,6 +57,25 @@
     s.q = s.q || { done: [] };
     s.opt = Object.assign({ sound: true, vib: true, realWeather: true }, s.opt || {});
     for (const st of s.structs) if (st.type === 'cassa' && !st.items) st.items = {};
+    s.c.sailed = s.c.sailed || 0;
+    s.xp = s.xp || {};
+    s.perks = s.perks || [];
+    s.pts = s.pts || 0;
+    s.durMax = s.durMax || {};
+    if (!s.eq) {
+      // salvataggi vecchi: indossa subito il meglio che hai nello zaino
+      s.eq = {};
+      const score = it => it.dmg || it.slots || it.armor || it.warm || 1;
+      for (const k of Object.keys(s.inv)) {
+        const it = ITEMS[k];
+        if (!it || !it.slot || !(s.inv[k] > 0)) continue;
+        const cur = s.eq[it.slot];
+        if (cur && score(ITEMS[cur]) >= score(it)) continue;
+        if (cur) s.inv[cur] = (s.inv[cur] || 0) + 1;
+        s.eq[it.slot] = k;
+        s.inv[k]--; if (s.inv[k] <= 0) delete s.inv[k];
+      }
+    }
     return s;
   }
   const inc = (obj, k, n = 1) => { obj[k] = (obj[k] || 0) + n; };
@@ -86,10 +107,94 @@
     for (const k in inv) if (inv[k] > 0) n += Math.ceil(inv[k] / stackOf(k));
     return n;
   }
-  function capacity() {
-    let c = BASE_SLOTS;
-    for (const k in ITEMS) if (ITEMS[k].slots && has(k)) c += ITEMS[k].slots;
-    return c;
+  // equipaggiamento, talenti ed esperienza
+  const P = id => S.perks.includes(id);
+  const owns = k => has(k) || Object.values(S.eq).includes(k);
+  function toolSet() {
+    const t = { ...S.inv };
+    for (const k of Object.values(S.eq)) if (k) t[k] = (t[k] || 0) + 1;
+    return t;
+  }
+  function gear(prop) {
+    let v = 0;
+    for (const k of Object.values(S.eq)) if (k && typeof ITEMS[k][prop] === 'number') v += ITEMS[k][prop];
+    return v;
+  }
+  const lv = sk => levelOf(S.xp[sk] || 0);
+  function capacity(eq = S.eq) {
+    return BASE_SLOTS + (eq.zaino ? ITEMS[eq.zaino].slots : 0);
+  }
+  function armorCut() { return Math.min(0.6, gear('armor') * 0.04); }
+  function hurtPlayer(dmg) {
+    const d = dmg * (1 - armorCut()) * (P('pelleDura') ? 0.85 : 1);
+    S.hp -= d;
+    return d;
+  }
+  function addXp(sk, n) {
+    if (!n || !SKILLS[sk]) return;
+    const before = lv(sk);
+    S.xp[sk] = (S.xp[sk] || 0) + n;
+    const after = lv(sk);
+    if (after > before) {
+      S.pts += after - before;
+      SFX.play('quest'); HAPTIC.buzz([30, 40, 30, 40, 60]);
+      toast(`⭐ ${SKILLS[sk].icon} ${SKILLS[sk].name}: livello ${after}! Hai un punto talento`, 'quest');
+      floatText(`⭐ Livello ${after}`, 'gold');
+      $('#bar').classList.add('pts');
+      if (!$('#sheet').hidden) renderSheet();
+    }
+  }
+  function unlockPerk(id) {
+    const pk = PERKS.find(x => x.id === id);
+    if (!pk || P(id) || S.pts < 1 || lv(pk.skill) < pk.lv) return;
+    S.pts--;
+    S.perks.push(id);
+    SFX.play('craft'); HAPTIC.buzz(30);
+    toast(`Talento sbloccato: ${pk.name}`, 'quest');
+    if (!S.pts) $('#bar').classList.remove('pts');
+    renderSheet();
+  }
+  // mette addosso un oggetto dello zaino (quello che c'era torna nello zaino)
+  function equip(k, quiet) {
+    const it = ITEMS[k];
+    if (!it || !it.slot || !has(k)) return false;
+    const old = S.eq[it.slot];
+    const inv = { ...S.inv, [k]: S.inv[k] - 1 };
+    if (old) inv[old] = (inv[old] || 0) + 1;
+    if (slotsUsed(inv) > capacity({ ...S.eq, [it.slot]: k })) { if (!quiet) toast('Non c\'è spazio nello zaino per scambiarli', 'warn'); return false; }
+    for (const x in inv) if (!(inv[x] > 0)) delete inv[x];
+    S.inv = inv;
+    S.eq[it.slot] = k;
+    if (!quiet) {
+      SFX.play('pickup'); HAPTIC.buzz(15);
+      toast(`${it.slot === 'arma' ? 'Impugni' : it.slot === 'zaino' ? 'Usi' : 'Indossi'}: ${it.name} ${it.icon}`);
+      renderSheet();
+    }
+    refreshPlayer(true);
+    return true;
+  }
+  function unequip(slot) {
+    const k = S.eq[slot];
+    if (!k) return;
+    const inv = { ...S.inv, [k]: (S.inv[k] || 0) + 1 };
+    const eq = { ...S.eq }; delete eq[slot];
+    if (slotsUsed(inv) > capacity(eq)) return toast('Lo zaino è troppo pieno per toglierlo', 'warn');
+    S.inv = inv;
+    S.eq = eq;
+    SFX.play('pickup');
+    toast(`Hai tolto: ${ITEMS[k].name}`);
+    refreshPlayer(true);
+    renderSheet();
+  }
+  // disegna il personaggio con quello che indossa (e l'attrezzo che sta usando)
+  function refreshPlayer(force) {
+    if (!playerEl) return;
+    const eq = { ...S.eq };
+    if (gather && gather.tool) eq.arma = gather.tool;
+    const key = JSON.stringify(eq) + swimming + sailing;
+    if (key === playerKey && !force) return;
+    playerKey = key;
+    playerEl.querySelector('span').innerHTML = playerArt(eq, { swim: swimming, raft: sailing });
   }
   // quanti pezzi di k entrano ancora in inv
   function roomFor(inv, cap, k) {
@@ -131,15 +236,20 @@
     return S.structs.some(s => (s.type === 'falo' && !s.out && dist(s, p) <= 28 + extra) ||
       (s.type === 'torcia' && !s.out && dist(s, p) <= 12 + extra));
   }
-  function durOf(k) { return S.dur[k] ?? DURABILITY[k]; }
+  const maxDur = k => S.durMax[k] || DURABILITY[k];
+  function durOf(k) { return S.dur[k] ?? maxDur(k); }
   // usa il miglior attrezzo della lista; si consuma e può rompersi
   function useTool(list) {
-    const k = (list || []).find(t => has(t));
+    const k = (list || []).find(t => owns(t));
     if (!k || !DURABILITY[k]) return null;
+    if (P('martello') && /^(ascia|piccone)/.test(k) && Math.random() < 0.5) return k;
     S.dur[k] = durOf(k) - 1;
     if (S.dur[k] <= 0) {
       delete S.dur[k];
-      S.inv[k]--; if (S.inv[k] <= 0) delete S.inv[k];
+      delete S.durMax[k];
+      const slot = Object.keys(S.eq).find(sl => S.eq[sl] === k);
+      if (slot && !has(k)) { delete S.eq[slot]; refreshPlayer(true); }
+      else { S.inv[k]--; if (S.inv[k] <= 0) delete S.inv[k]; }
       toast(`${ITEMS[k].icon} ${ITEMS[k].name} si è rotta! Creane un'altra`, 'warn');
       SFX.play('error'); HAPTIC.buzz([50, 50, 50]);
     } else if (S.dur[k] === 10) {
@@ -152,8 +262,9 @@
     const cost = REPAIR[k];
     if (!canPay(cost)) return toast(`Per riparare servono ${itemsText(cost)}`, 'warn');
     pay(cost);
-    S.dur[k] = DURABILITY[k];
+    S.dur[k] = maxDur(k);
     S.c.repairs++;
+    addXp('arte', 3);
     SFX.play('craft');
     toast(`${ITEMS[k].name} riparata`);
     renderSheet();
@@ -163,9 +274,19 @@
     return e.name ? `${d.name} · ${e.name}` : d.name;
   }
   function weaponDmg() {
-    if (has('spadaFerro')) return 35;
-    if (has('lancia')) return 18;
-    return 6;
+    const w = S.eq.arma ? ITEMS[S.eq.arma] : null;
+    let d = w ? w.dmg : 6;
+    for (const k of Object.values(S.eq)) if (k && ITEMS[k].dmgMul) d *= ITEMS[k].dmgMul;
+    if (P('forza')) d *= 1.15;
+    d *= 1 + (lv('lotta') - 1) * 0.02;
+    return Math.round(d);
+  }
+  const wallMax = s => s.max || STRUCTS[s.type].hp;
+  function costOf(d) {
+    if (!P('ingegnere') || d.wall || d.trap) return d.cost;
+    const c = {};
+    for (const k in d.cost) c[k] = Math.ceil(d.cost[k] * 0.75);
+    return c;
   }
   function isGone(e) {
     if (e.kind === 'struct') return false;
@@ -229,7 +350,7 @@
     if (!e.marker) return;
     let hp, max;
     if (e.kind === 'animal') { hp = e.hp; max = ANIMALS[e.type].hp; }
-    else if (e.kind === 'struct' && STRUCTS[e.type].hp) { hp = e.ref.hp; max = STRUCTS[e.type].hp; }
+    else if (e.kind === 'struct' && STRUCTS[e.type].hp) { hp = e.ref.hp; max = wallMax(e.ref); }
     else return;
     const el = e.marker.getElement();
     if (!el) return;
@@ -435,30 +556,47 @@
         });
         return;
       }
-      const g = d.gather(S.inv);
+      const g = d.gather(toolSet());
       if (g.error) { toast(g.error, 'warn'); SFX.play('error'); target = null; return; }
       if (Object.keys(g.items).every(k => roomFor(S.inv, capacity(), k) <= 0)) {
         toast('Zaino pieno! Usa una cassa o butta qualcosa', 'warn'); SFX.play('error');
         target = null; return;
       }
-      startGather(e, g.time * (S.energy < 10 ? 1.6 : 1), () => {
-        const lost = give(g.items);
-        for (const k in g.items) inc(S.c.gather, k, g.items[k] - (lost[k] || 0));
+      // talenti e livello dell'abilità
+      const items = { ...g.items }, sk = GATHER_SKILL[e.type];
+      let time = g.time;
+      const tree = e.type === 'albero' || e.type === 'pino';
+      if (tree && P('colpoDeciso')) items.legno += 1;
+      if (tree && P('abbattitore') && Math.random() < 0.25) items.legno *= 2;
+      if (tree && P('boscaiolo')) time *= 0.65;
+      if (e.type === 'roccia' && P('occhio')) items.pietra = (items.pietra || 0) + 1;
+      if ((e.type === 'ferro' || e.type === 'rottami') && P('venaRicca') && items.ferroGrezzo) items.ferroGrezzo += 1;
+      if ((e.type === 'erba' || e.type === 'cespuglio') && P('maniSvelte')) time *= 0.6;
+      if (e.type === 'cespuglio' && P('erborista') && Math.random() < 0.2) items.benda = 1;
+      if (sk) time *= 1 - (lv(sk) - 1) * 0.03;
+      const tool = (TOOL_FOR[e.type] || []).find(t => owns(t));
+      startGather(e, time * (S.energy < 10 ? 1.6 : 1), () => {
+        const lost = give(items);
+        for (const k in items) inc(S.c.gather, k, items[k] - (lost[k] || 0));
         useTool(TOOL_FOR[e.type]);
+        if (sk) addXp(sk, d.explore ? 12 : 4);
         if (d.explore) { S.c.explore++; toast(`Hai esplorato: ${entName(e)}`); }
         SFX.play('pickup');
         S.dep[e.id] = now() + d.respawn * 1000;
         S.energy = Math.max(0, S.energy - 2);
         show(e, false);
-        floatText('+' + itemsText(g.items));
-      });
+        floatText('+' + itemsText(items));
+      }, tool);
     } else if (e.kind === 'animal') {
       if (attackCd > 0) return;
-      attackCd = 0.6;
+      attackCd = P('furia') ? 0.42 : 0.6;
       const ad = ANIMALS[e.type];
       if (ad.catchable && has('corda')) return catchAnimal(e);
       const dmg = weaponDmg();
-      useTool(TOOL_FOR.attacco);
+      if (S.eq.arma) useTool([S.eq.arma]);
+      addXp('lotta', 1);
+      facing = Math.atan2(vecM(S.pos, e).y, vecM(S.pos, e).x);
+      playerEl.classList.remove('atk'); void playerEl.offsetWidth; playerEl.classList.add('atk');
       e.hp -= dmg;
       e.aggro = true;
       S.energy = Math.max(0, S.energy - 1);
@@ -477,8 +615,9 @@
   }
   const GATHER_SFX = { albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush',
     rottami: 'metal', rovine: 'stone', magazzino: 'bush', farmacia: 'bush' };
-  function startGather(e, dur, done) {
-    gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1 };
+  function startGather(e, dur, done, tool) {
+    gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1, tool };
+    facing = Math.atan2(vecM(S.pos, e).y, vecM(S.pos, e).x);
     markWorking(e, true);
     $('#progress').hidden = false;
   }
@@ -487,6 +626,7 @@
     pay({ corda: 1 });
     give({ [e.type]: 1 });
     S.c.caught++;
+    addXp('caccia', 6);
     SFX.play('pickup');
     toast(`Hai catturato: ${ANIMALS[e.type].name} ${ANIMALS[e.type].icon}`);
     e.dead = true;
@@ -496,11 +636,17 @@
   }
   function killAnimal(e) {
     const d = ANIMALS[e.type];
-    give(d.drops);
+    const drops = { ...d.drops };
+    if (P('macellaio') && drops.carne) drops.carne++;
+    if (P('conciatore') && drops.pelle) drops.pelle++;
+    give(drops);
     S.stats.kills++;
     inc(S.c.kill, e.type);
+    const xp = Math.max(3, Math.round(d.hp / 5));
+    if (d.dmg) addXp('lotta', xp);
+    if (!e.wolf) addXp('caccia', xp);
     SFX.play('pickup');
-    toast(`${d.name} abbattuto: ${itemsText(d.drops)}`);
+    toast(`${d.name} abbattuto: ${itemsText(drops)}`);
     e.dead = true;
     show(e, false);
     if (target === e) target = null;
@@ -524,10 +670,10 @@
     }
     const sd = STRUCTS[s.type];
     if (sd.wall) {
-      if (s.hp >= sd.hp) return toast(`${sd.name}: integro (${s.hp}/${sd.hp})`);
+      if (s.hp >= wallMax(s)) return toast(`${sd.name}: integro (${Math.round(s.hp)}/${wallMax(s)})`);
       if (!canPay(sd.repair)) return toast(`Per riparare servono ${itemsText(sd.repair)}`, 'warn');
       pay(sd.repair);
-      s.hp = sd.hp;
+      s.hp = wallMax(s);
       updateHpBar(ents.get('s' + s.id));
       SFX.play('build');
       return toast(`${sd.name} riparato`);
@@ -538,10 +684,12 @@
       case 'orto': {
         const left = ORTO_TIME * 1000 - (now() - s.t);
         if (left <= 0) {
-          give({ bacche: 4 });
+          const n = P('polliceVerde') ? 6 : 4;
+          give({ bacche: n });
           s.t = now();
+          addXp('raccolta', 4);
           SFX.play('bush');
-          floatText('+4 🫐');
+          floatText(`+${n} 🫐`);
         } else toast(`L'orto sarà pronto tra ${Math.ceil(left / 1000)} s`);
         return;
       }
@@ -553,8 +701,8 @@
       case 'pollaio': {
         s.hens = s.hens || 0;
         if (s.hens > 0) {
-          const eggs = Math.min(8, Math.floor((now() - s.t) / 150000 * s.hens));
-          if (eggs > 0) { give({ uovo: eggs }); s.t = now(); SFX.play('pickup'); floatText(`+${eggs} 🥚`); }
+          const eggs = Math.min(8, Math.floor((now() - s.t) / (P('polliceVerde') ? 100000 : 150000) * s.hens));
+          if (eggs > 0) { give({ uovo: eggs }); s.t = now(); addXp('raccolta', 2); SFX.play('pickup'); floatText(`+${eggs} 🥚`); }
           else toast(`Le galline stanno covando… (${s.hens} 🐔)`);
         }
         const add = Math.min(4 - s.hens, S.inv.gallina || 0);
@@ -581,6 +729,7 @@
       S.water = Math.max(5, S.water - 20);
       S.hp = Math.min(100, S.hp + 30);
       S.c.nights++;
+      addXp('vita', 15);
       clearWolves();
       fadeScreen();
       toast(`Buongiorno! Giorno ${S.day}`);
@@ -610,6 +759,7 @@
     renderSheet();
   }
   function craft(r) {
+    if (r.once && owns(Object.keys(r.out)[0])) return toast('Ce l\'hai già', 'warn');
     if (r.needs && !nearStruct(r.needs)) return toast(`Devi essere vicino a: ${STRUCTS[r.needs].name}`, 'warn');
     if (!canPay(r.in)) return toast('Materiali insufficienti', 'warn');
     pay(r.in);
@@ -618,14 +768,21 @@
     S.stats.crafted++;
     const id = Object.keys(r.out)[0];
     inc(S.c.craft, id);
-    if (DURABILITY[id]) S.dur[id] = DURABILITY[id];
+    if (DURABILITY[id]) {
+      if (P('maniOro')) S.durMax[id] = Math.round(DURABILITY[id] * 1.5); else delete S.durMax[id];
+      S.dur[id] = maxDur(id);
+    }
+    addXp('arte', ITEMS[id].tier ? 8 : 4);
     SFX.play('craft'); HAPTIC.buzz(20);
     toast(`Creato: ${ITEMS[id].name} ${ITEMS[id].icon}`);
+    // si indossa da solo se quel posto è libero
+    const sl = ITEMS[id].slot;
+    if (sl && !S.eq[sl] && equip(id, true)) setTimeout(() => toast(`${sl === 'arma' ? 'Impugni' : sl === 'zaino' ? 'Usi' : 'Indossi'}: ${ITEMS[id].name}`), 300);
     renderSheet();
   }
   function build(type) {
-    const d = STRUCTS[type];
-    if (!canPay(d.cost)) return toast('Materiali insufficienti', 'warn');
+    const d = STRUCTS[type], cost = costOf(d);
+    if (!canPay(cost)) return toast('Materiali insufficienti', 'warn');
     let p = offsetM(S.pos, Math.cos(facing) * 6, Math.sin(facing) * 6);
     const small = d.wall || d.trap;
     const blocked = q => S.structs.some(s => dist(s, q) < (small && (STRUCTS[s.type].wall || STRUCTS[s.type].trap) ? 2.6 : 4.5));
@@ -650,10 +807,11 @@
       }
       if (!p) return toast('Non c\'è spazio qui: spostati un po\'', 'warn');
     }
-    pay(d.cost);
+    pay(cost);
     const s = { id: S.nextId++, type, lat: p.lat, lng: p.lng, t: now() };
     if (type === 'cassa') s.items = {};
-    if (d.hp) s.hp = d.hp;
+    if (d.hp) { s.hp = d.hp; if (d.wall && P('costruttore')) s.hp = s.max = Math.round(d.hp * 1.5); }
+    addXp('arte', 8);
     if (d.trap) s.uses = d.uses;
     inc(S.c.build, type);
     SFX.play('build'); HAPTIC.buzz([30, 40, 30]);
@@ -702,6 +860,7 @@
     }
     if (!night && wasNight && S.siege) {
       S.c.sieges++;
+      addXp('lotta', 40);
       give(SIEGE_REWARD);
       SFX.play('quest');
       toast(`🏆 Hai resistito all'assedio! Ricompensa: ${itemsText(SIEGE_REWARD)}`, 'quest');
@@ -828,12 +987,12 @@
           dir = { x: v.x / dp, y: v.y / dp };
         } else if (e.cd <= 0 && d.dmg) {
           e.cd = 1.1;
-          S.hp -= d.dmg;
+          hurtPlayer(d.dmg);
           $('#hurt').classList.remove('on'); void $('#hurt').offsetWidth; $('#hurt').classList.add('on');
           SFX.play('hurt'); HAPTIC.buzz(70);
         }
         if (dp > 45 && !d.hostile) e.aggro = false;
-      } else if (d.shy && dp < (d.shyRange || 10)) {
+      } else if (d.shy && dp < (d.shyRange || 10) * (P('passoFelpato') ? 0.45 : 1)) {
         const v = vecM(S.pos, e);
         const l = Math.hypot(v.x, v.y) || 1;
         dir = { x: v.x / l, y: v.y / l };
@@ -852,6 +1011,8 @@
       }
       if (dir) {
         const p = offsetM(e, dir.x * spd * dt, dir.y * spd * dt);
+        // gli animali non nuotano: si fermano sulla riva
+        if (TERRAIN.isWater(p) && !TERRAIN.isWater(e)) { e.wt = null; continue; }
         e.lat = p.lat; e.lng = p.lng;
         if (e.marker) {
           e.marker.setLatLng([e.lat, e.lng]);
@@ -866,12 +1027,28 @@
   function update(dt) {
     // tempo
     S.time += dt / DAY_LENGTH;
-    if (S.time >= 1) { S.time -= 1; S.day++; S.c.nights++; toast(`Alba del giorno ${S.day}`); SFX.play('bird'); }
+    if (S.time >= 1) { S.time -= 1; S.day++; S.c.nights++; addXp('vita', 15); toast(`Alba del giorno ${S.day}`); SFX.play('bird'); }
+
+    // terreno sotto i piedi
+    terrT -= dt;
+    if (terrT <= 0) {
+      terrT = 0.25;
+      terr = TERRAIN.at(S.pos);
+      rel = TERRAIN.relief(S.pos);
+      const sw = terr === 'acqua';
+      if (sw && !swimming) {
+        if (owns('zattera')) toast('🛶 Sali sulla zattera');
+        else toast('🏊 Stai nuotando: ti stanchi in fretta! Costruisci una zattera', 'warn');
+        SFX.play('splash');
+      }
+      swimming = sw;
+      sailing = sw && owns('zattera');
+    }
 
     // bisogni (il meteo li modifica)
     const fx = weatherEffects();
-    S.food -= dt / 5 * fx.food;
-    S.water -= dt / 3.5 * fx.water;
+    S.food -= dt / 5 * fx.food * (P('resistente') ? 0.85 : 1);
+    S.water -= dt / 3.5 * fx.water * (P('cammello') ? 0.85 : 1) * (terr === 'sabbia' ? 1.2 : 1);
     S.hp -= dt * fx.cold;
     if (S.food <= 0 || S.water <= 0) S.hp -= dt * 1.2;
     else if (S.food > 40 && S.water > 40) S.hp += dt / 3;
@@ -904,12 +1081,33 @@
     }
     moving = !!dir;
     if (dir) {
-      const sp = SPEED * dir.l * (S.energy < 10 ? 0.55 : 1);
-      S.pos = offsetM(S.pos, dir.x * sp * dt, dir.y * sp * dt);
+      // pendenza in salita/discesa (dati di altitudine reali)
+      const grade = rel ? rel.slope.x * dir.x + rel.slope.y * dir.y : 0;
+      const slopeMul = grade > 0 ? Math.max(0.45, 1 - grade * 2.5) : Math.min(1.15, 1 - grade);
+      const ground = swimming ? (sailing ? 1.3 : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed;
+      const sp = SPEED * dir.l * (S.energy < 10 ? 0.55 : 1) * Math.max(0.6, 1 + gear('speed')) *
+        (P('maratoneta') ? 1.1 : 1) * ground * (swimming ? 1 : slopeMul);
+      const step = sp * dt;
+      const np = offsetM(S.pos, dir.x * step, dir.y * step);
+      S.pos = np;
       facing = Math.atan2(dir.y, dir.x);
-      S.energy = Math.max(0, S.energy - dt * 0.3 * fx.energy);
+      let drain = 0.3 * fx.energy * (P('maratoneta') ? 0.7 : 1) * (1 + Math.max(0, grade) * 6);
+      if (swimming && !sailing) drain = 2.2;
+      S.energy = Math.max(0, S.energy - dt * drain);
+      if (sailing) S.c.sailed += step;
+      else if (!swimming) {
+        walkAcc += step;
+        if (walkAcc >= 100) { walkAcc -= 100; addXp('vita', 2); }
+      }
     } else if (!gather) {
-      S.energy = Math.min(100, S.energy + dt * 2);
+      S.energy = Math.min(100, S.energy + dt * (swimming && !sailing ? -0.6 : 2));
+      S.energy = Math.max(0, S.energy);
+    }
+    // senza energia in acqua si rischia di annegare
+    if (swimming && !sailing && S.energy <= 0) {
+      S.hp -= dt * 4;
+      drownT -= dt;
+      if (drownT <= 0) { drownT = 4; toast('🌊 Stai annegando! Torna a riva', 'warn'); SFX.play('hurt'); HAPTIC.buzz(60); }
     }
 
     // raccolta
@@ -972,7 +1170,10 @@
     if (Math.abs(dx) > 60 || Math.abs(dy) > 60) map.setView([S.pos.lat, S.pos.lng], z, { animate: false });
     else if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) map.panBy([Math.round(dx), Math.round(dy)], { animate: false, noMoveStart: true });
     playerEl.style.setProperty('--fx', facing > -Math.PI / 2 && facing < Math.PI / 2 ? '1' : '-1');
-    playerEl.classList.toggle('walk', moving);
+    playerEl.classList.toggle('walk', moving && !swimming);
+    playerEl.classList.toggle('swim', swimming);
+    playerEl.classList.toggle('work', !!gather && !gather.ent.ref && !NODES[gather.ent.type]?.water);
+    refreshPlayer();
   }
 
   function frame(t) {
@@ -1005,13 +1206,21 @@
       const d = dist(e, S.pos);
       if (d < bd) { bd = d; best = e; }
     }
-    return best;
+    if (best) return best;
+    // mare, laghi e fiumi della mappa: basta essere sulla riva (o in barca)
+    if (swimming) return { terrain: true, lat: S.pos.lat, lng: S.pos.lng };
+    for (let a = 0; a < 8; a++) {
+      const q = offsetM(S.pos, Math.cos(a * Math.PI / 4) * 9, Math.sin(a * Math.PI / 4) * 9);
+      if (TERRAIN.isWater(q)) return { terrain: true, lat: q.lat, lng: q.lng };
+    }
+    return null;
   }
   function startFishing(w) {
     if (!has('canna')) return toast('Ti serve una canna da pesca 🎣', 'warn');
     if (roomFor(S.inv, capacity(), 'pesce') <= 0) return toast('Zaino pieno', 'warn');
     target = null; moveTo = null; setDest(null); cancelGather();
-    fish = { ent: w, phase: 'wait', t: 0, biteAt: 2 + Math.random() * 5 };
+    fish = { ent: w, phase: 'wait', t: 0, biteAt: P('pazienza') ? 1 + Math.random() * 3 : 2 + Math.random() * 5 };
+    facing = Math.atan2(vecM(S.pos, w).y, vecM(S.pos, w).x) || facing;
     SFX.play('splash');
     const b = $('#fishbox');
     b.hidden = false;
@@ -1026,9 +1235,10 @@
   function pullFish() {
     if (!fish) return;
     if (fish.phase === 'wait') { SFX.play('error'); return endFishing('Troppo presto! Il pesce è scappato', 'warn'); }
-    const n = Math.random() < 0.25 ? 2 : 1;
+    const n = Math.random() < (P('pescatore') ? 0.4 : 0.25) ? 2 : 1;
     give({ pesce: n });
     S.c.fish += n;
+    addXp('pesca', 8 * n);
     useTool(TOOL_FOR.pesca);
     SFX.play('splash'); SFX.play('pickup'); HAPTIC.buzz(30);
     endFishing(`Hai pescato ${n} 🐟`);
@@ -1041,7 +1251,7 @@
       $('#fishbox').classList.add('bite');
       $('#fishbox p').textContent = 'Abbocca! TIRA ORA!';
       SFX.play('splash'); HAPTIC.buzz([40, 30, 40]);
-    } else if (fish.phase === 'bite' && fish.t > 1.4) {
+    } else if (fish.phase === 'bite' && fish.t > (P('riflessi') ? 2.2 : 1.4)) {
       endFishing('Troppo tardi, il pesce è scappato', 'warn');
     }
   }
@@ -1054,6 +1264,7 @@
     for (const q of activeQuests()) {
       if (q.p(S.c, S) < q.n) continue;
       S.q.done.push(q.id);
+      addXp('vita', 6);
       const lost = give(q.r);
       SFX.play('quest'); HAPTIC.buzz([40, 60, 40]);
       toast(`✅ Missione completata: ${q.t}`, 'quest');
@@ -1107,12 +1318,19 @@
     if (W.kind === 'pioggia' || W.kind === 'temporale') { fx.water = 0.6; fx.notes.push('la sete cala più piano'); fx.notes.push('la pioggia può spegnere i fuochi scoperti'); }
     if (W.kind === 'temporale') { fx.energy = 1.5; fx.notes.push('ti stanchi di più'); }
     if (W.kind === 'nebbia') fx.notes.push('vedi meno lontano');
-    if (W.temp >= 28) { fx.water *= 1.6; fx.notes.push('fa caldo: hai più sete'); }
-    if (W.temp <= 5) {
-      const warm = has('mantello') || nearLight(S.pos, 6);
-      if (!warm) { fx.food = 1.5; fx.cold = W.temp <= 0 ? 0.15 : 0; fx.notes.push(W.temp <= 0 ? 'gela: perdi salute senza mantello o fuoco' : 'fa freddo: hai più fame senza mantello o fuoco'); }
+    const sun = Object.values(S.eq).some(k => k && ITEMS[k].sun);
+    if (W.temp >= 28) { fx.water *= sun ? 1.2 : 1.6; fx.notes.push(sun ? 'fa caldo, ma il cappello ti ripara' : 'fa caldo: hai più sete (un cappello aiuta)'); }
+    // il freddo percepito: in alta quota, sui ghiacciai e in acqua fa più freddo
+    let temp = W.temp;
+    if (terr === 'ghiaccio') temp -= 8;
+    if (swimming && !sailing) temp -= 6;
+    const warmth = gear('warm');
+    if (temp <= 5) {
+      const warm = warmth >= (temp <= -5 ? 2 : 1) || nearLight(S.pos, 6);
+      if (!warm) { fx.food = 1.5; fx.cold = temp <= 0 ? 0.15 : 0; fx.notes.push(temp <= 0 ? 'gela: perdi salute senza vestiti caldi o fuoco' : 'fa freddo: hai più fame senza vestiti caldi o fuoco'); }
       else fx.notes.push('fa freddo, ma sei al caldo');
     }
+    if (swimming && !sailing) fx.notes.push('stai nuotando: ti stanchi in fretta');
     return fx;
   }
   function weatherTick(dt) {
@@ -1217,10 +1435,22 @@
     const lit = nearLight(S.pos, 6);
     nightLight += ((lit ? 1 : 0) - nightLight) * 0.3;
     const fog = W.kind === 'nebbia' ? 0.6 : 1;
-    const r0 = (60 + nightLight * 90) * fog, r1 = (170 + nightLight * 140) * fog;
+    const lamp = S.eq.accessorio === 'lanterna' ? 1 : 0;
+    const r0 = (60 + lamp * 45 + nightLight * 90) * fog, r1 = (170 + lamp * 80 + nightLight * 140) * fog;
     const n = $('#night');
     n.style.opacity = (dark * 0.8).toFixed(2);
     n.style.background = `radial-gradient(circle at 50% 50%, rgba(8,14,30,0) ${r0}px, rgba(8,14,30,.96) ${r1}px)`;
+
+    // terreno e altitudine
+    const tc = $('#terrain');
+    const T = TERRAINS[terr];
+    if (T || rel) {
+      tc.hidden = false;
+      const g = rel ? Math.hypot(rel.slope.x, rel.slope.y) : 0;
+      tc.textContent = (swimming ? (sailing ? '🛶 In zattera' : '🏊 Nuoti') : T ? `${T.icon} ${T.name}` : '') +
+        (rel ? ` · ⛰️ ${Math.round(rel.alt)} m${g > 0.15 ? ' · ripido' : g > 0.06 ? ' · pendio' : ''}` : '');
+      tc.classList.toggle('warn', swimming && !sailing);
+    } else tc.hidden = true;
 
     actEnt = nearestInteractable();
     const act = $('#act');
@@ -1252,7 +1482,47 @@
     if (sh.hidden) return;
     const body = $('#sheet .body');
     const tab = sh.dataset.tab;
-    if (tab === 'inv') {
+    if (tab === 'eq') {
+      const slotBtn = sl => {
+        const k = S.eq[sl];
+        return `<button class="eqslot ${k ? 'full' : ''}" data-uneq="${k ? sl : ''}"><span class="ic">${k ? itemArt(k) : `<i>${SLOTS[sl].icon}</i>`}</span>` +
+          `<small>${SLOTS[sl].name}</small><b>${k ? ITEMS[k].name : 'vuoto'}</b>` +
+          (k && DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${Math.min(100, 100 * durOf(k) / maxDur(k))}%"></b></i>` : '') + '</button>';
+      };
+      const wear = Object.keys(ITEMS).filter(k => S.inv[k] > 0 && ITEMS[k].slot);
+      const spd = Math.round((Math.max(0.6, 1 + gear('speed')) * (P('maratoneta') ? 1.1 : 1) - 1) * 100);
+      body.innerHTML = `<div class="doll"><div class="col">${['testa', 'corpo', 'piedi'].map(slotBtn).join('')}</div>` +
+        `<div class="fig">${playerArt(S.eq)}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
+        `<div class="stats4"><span>⚔️ Danno <b>${weaponDmg()}</b></span><span>🛡️ Difesa <b>${Math.round(armorCut() * 100 + (P('pelleDura') ? 15 : 0))}%</b></span>` +
+        `<span>🔥 Calore <b>${gear('warm')}</b></span><span>👟 Velocità <b>${spd >= 0 ? '+' : ''}${spd}%</b></span></div>` +
+        '<p class="note">Tocca un oggetto che indossi per toglierlo. Quello che indossi non occupa spazio nello zaino.</p>' +
+        (wear.length ? '<h3>Nello zaino</h3>' + wear.map(k => {
+          const it = ITEMS[k], info = [];
+          if (it.dmg) info.push(`⚔️ ${it.dmg}`);
+          if (it.armor) info.push(`🛡️ ${it.armor}`);
+          if (it.warm) info.push(`🔥 ${it.warm}`);
+          if (it.speed) info.push(`👟 ${it.speed > 0 ? '+' : ''}${Math.round(it.speed * 100)}%`);
+          if (it.slots) info.push(`+${it.slots} spazi`);
+          if (it.sun) info.push('☀️ protegge dal sole');
+          if (it.light) info.push('💡 vedi di notte');
+          if (it.dmgMul) info.push(`+${Math.round((it.dmgMul - 1) * 100)}% danno`);
+          return `<div class="row small"><span class="ic">${itemArt(k)}</span><div class="mid"><b>${it.name}</b><div class="desc">${SLOTS[it.slot].name} · ${info.join(' · ')}</div></div>` +
+            `<button data-equip="${k}">${it.slot === 'arma' ? 'Impugna' : it.slot === 'zaino' ? 'Usa' : 'Indossa'}</button></div>`;
+        }).join('') : '<p class="empty">Crea vestiti, armi e accessori nella scheda Crea 🔨</p>');
+    } else if (tab === 'skill') {
+      body.innerHTML = `<div class="pts ${S.pts ? 'on' : ''}">⭐ Punti talento: <b>${S.pts}</b><small>Ne guadagni uno a ogni livello. Fai le cose per migliorare.</small></div>` +
+        Object.entries(SKILLS).map(([sk, d]) => {
+          const pr = levelProgress(S.xp[sk] || 0);
+          const perks = PERKS.filter(x => x.skill === sk).map(x => {
+            const own = P(x.id), can = !own && pr.level >= x.lv && S.pts > 0;
+            return `<div class="perk ${own ? 'own' : pr.level >= x.lv ? 'open' : 'lock'}"><div><b>${own ? '✅' : pr.level >= x.lv ? '⭐' : '🔒'} ${x.name}</b>` +
+              `<small>${x.desc}${!own && pr.level < x.lv ? ` · livello ${x.lv}` : ''}</small></div>` +
+              (can ? `<button data-perk="${x.id}">Sblocca</button>` : '') + '</div>';
+          }).join('');
+          return `<div class="skill"><div class="sh"><span class="ic">${d.icon}</span><div class="mid"><b>${d.name} · liv. ${pr.level}</b><small>${d.desc}</small>` +
+            `<i class="qbar"><b style="width:${Math.min(100, 100 * pr.cur / pr.need)}%"></b></i></div></div>${perks}</div>`;
+        }).join('');
+    } else if (tab === 'inv') {
       const ids = Object.keys(ITEMS).filter(k => S.inv[k] > 0);
       const used = slotsUsed(S.inv), cap = capacity();
       const head = `<div class="cap ${used >= cap ? 'full' : ''}"><span>Spazi usati ${used}/${cap}</span><i><b style="width:${Math.min(100, 100 * used / cap)}%"></b></i></div>`;
@@ -1261,11 +1531,13 @@
         const it = ITEMS[k];
         return `<div class="slot"><button class="drop" data-drop="${k}" aria-label="Butta ${it.name}">✕</button>` +
           `<span class="ic">${itemArt(k)}</span><span class="nm">${it.name}</span>` +
-          (DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${100 * durOf(k) / DURABILITY[k]}%"></b></i>` : '') +
-          `<span class="ct">${it.tool ? (DURABILITY[k] ? `${durOf(k)}/${DURABILITY[k]} usi` : 'attrezzo') : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
+          (DURABILITY[k] ? `<i class="dur ${durOf(k) <= 10 ? 'low' : ''}"><b style="width:${Math.min(100, 100 * durOf(k) / maxDur(k))}%"></b></i>` : '') +
+          `<span class="ct">${it.tool ? (DURABILITY[k] ? `${durOf(k)}/${maxDur(k)} usi` : 'attrezzo') : '×' + S.inv[k]}${Math.ceil(S.inv[k] / stackOf(k)) > 1 ? ` · ${Math.ceil(S.inv[k] / stackOf(k))} spazi` : ''}</span>` +
           (it.use ? `<button data-use="${k}">${it.verb}</button>` : '') +
-          (DURABILITY[k] && durOf(k) < DURABILITY[k] && nearStruct('banco') ? `<button data-repair="${k}">Ripara</button>` : '') + '</div>';
+          (it.slot ? `<button data-equip="${k}">${it.slot === 'arma' ? 'Impugna' : it.slot === 'zaino' ? 'Usa' : 'Indossa'}</button>` : '') +
+          (DURABILITY[k] && durOf(k) < maxDur(k) && nearStruct('banco') ? `<button data-repair="${k}">Ripara</button>` : '') + '</div>';
       }).join('') + '</div>' +
+      eqRepair() +
       `<p class="note">Ogni spazio contiene fino a 20 materiali o 10 cibi. Danno in attacco: ${weaponDmg()} · Animali abbattuti: ${S.stats.kills}</p>`;
     } else if (tab === 'quest') {
       const act = activeQuests().map(q => q.id);
@@ -1295,7 +1567,7 @@
     } else if (tab === 'craft') {
       body.innerHTML = RECIPES.map(r => {
         const id = Object.keys(r.out)[0], it = ITEMS[id];
-        const owned = r.once && has(id);
+        const owned = r.once && owns(id);
         return `<div class="row" data-r="${r.id}"><span class="ic">${itemArt(id)}</span><div class="mid"><b>${it.name}</b>` +
           `<div class="cost">${costHtml(r.in)}</div>` +
           (r.needs ? `<div class="need" data-need="${r.needs}">Vicino a: ${STRUCTS[r.needs].icon} ${STRUCTS[r.needs].name}</div>` : '') +
@@ -1306,11 +1578,19 @@
       const near = S.structs.filter(s => dist(s, S.pos) < 30);
       body.innerHTML = Object.entries(STRUCTS).map(([k, d]) =>
         `<div class="row"><span class="ic">${art(k) || d.icon}</span><div class="mid"><b>${d.name}</b><div class="desc">${d.desc}</div>` +
-        `<div class="cost">${costHtml(d.cost)}</div></div><button data-build="${k}" ${canPay(d.cost) ? '' : 'disabled'}>Costruisci</button></div>`
+        `<div class="cost">${costHtml(costOf(d))}</div></div><button data-build="${k}" ${canPay(costOf(d)) ? '' : 'disabled'}>Costruisci</button></div>`
       ).join('') + (near.length ? '<h3>Strutture qui vicino</h3>' + near.map(s =>
         `<div class="row small"><span class="ic">${art(s.type) || STRUCTS[s.type].icon}</span><div class="mid">${STRUCTS[s.type].name} · ${Math.round(dist(s, S.pos))} m</div>` +
         `<button class="ghost" data-demo="${s.id}">Smonta</button></div>`).join('') : '');
     }
+  }
+  // attrezzi indossati da riparare (stanno addosso, non nello zaino)
+  function eqRepair() {
+    if (!nearStruct('banco')) return '';
+    const list = Object.values(S.eq).filter(k => k && DURABILITY[k] && durOf(k) < maxDur(k));
+    if (!list.length) return '';
+    return '<h3>Addosso, da riparare</h3>' + list.map(k => `<div class="row small"><span class="ic">${itemArt(k)}</span><div class="mid">${ITEMS[k].name} · ${durOf(k)}/${maxDur(k)} usi</div>` +
+      `<button data-repair="${k}">Ripara</button></div>`).join('');
   }
   function dropItem(k) {
     const it = ITEMS[k];
@@ -1341,6 +1621,9 @@
       else if (b.dataset.demo) demolish(+b.dataset.demo);
       else if (b.dataset.drop) dropItem(b.dataset.drop);
       else if (b.dataset.repair) repair(b.dataset.repair);
+      else if (b.dataset.equip) equip(b.dataset.equip);
+      else if (b.dataset.uneq) unequip(b.dataset.uneq);
+      else if (b.dataset.perk) unlockPerk(b.dataset.perk);
       else if (b.dataset.put) moveChest(b.dataset.put, true);
       else if (b.dataset.take) moveChest(b.dataset.take, false);
       else if (b.dataset.putall) {
@@ -1419,14 +1702,22 @@
       let r = others.get(o.id);
       if (!r) {
         const m = L.marker([o.lat, o.lng], {
-          icon: L.divIcon({ className: 'other', html: `<span>${art('player')}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
+          icon: L.divIcon({ className: 'other', html: `<span>${playerArt(o.eq || {})}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
           keyboard: false,
         });
         m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); openPlayer(o.id); });
         if (map) m.addTo(map);
-        r = { marker: m };
+        r = { marker: m, eqKey: JSON.stringify(o.eq || {}) };
         others.set(o.id, r);
-      } else r.marker.setLatLng([o.lat, o.lng]);
+      } else {
+        r.marker.setLatLng([o.lat, o.lng]);
+        const k = JSON.stringify(o.eq || {});
+        if (k !== r.eqKey) {
+          r.eqKey = k;
+          const el = r.marker.getElement();
+          if (el) el.querySelector('span').innerHTML = playerArt(o.eq || {});
+        }
+      }
       r.data = o;
     }
     for (const [id, r] of others) if (!seen.has(id)) { r.marker.remove(); others.delete(id); }
@@ -1487,7 +1778,7 @@
   function onlineTick(dt) {
     if (!ONLINE.user) return;
     posT -= dt;
-    if (posT <= 0) { posT = 1; ONLINE.updatePos(S.pos, { day: S.day }); }
+    if (posT <= 0) { posT = 1; ONLINE.updatePos(S.pos, { day: S.day, eq: S.eq }); }
     remoteT -= dt;
     if (remoteT <= 0) { remoteT = 60; refreshRemote(); }
     giftT -= dt;
@@ -1538,6 +1829,7 @@
     modal(`<h2>Menu</h2>
       <label class="switch"><input type="checkbox" id="gpsToggle" ${S.gps ? 'checked' : ''}> <span>Modalità GPS: ti muovi camminando davvero</span></label>
       <label class="switch"><input type="checkbox" id="wxToggle" ${S.opt.realWeather ? 'checked' : ''}> <span>Meteo reale della tua zona</span></label>
+      <label class="switch"><input type="checkbox" id="topoToggle" ${S.opt.topo ? 'checked' : ''}> <span>Mappa con rilievi (montagne e colline)</span></label>
       <label class="switch"><input type="checkbox" id="sndToggle" ${S.opt.sound ? 'checked' : ''}> <span>Suoni</span></label>
       <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
       <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length}</p>
@@ -1545,6 +1837,7 @@
       [['Riprendi', null, 'primary'], ['☁️ Online', openAccount], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
+    $('#topoToggle').onchange = ev => { S.opt.topo = ev.target.checked; setBaseLayer(); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
     $('#vibToggle').onchange = ev => { S.opt.vib = HAPTIC.on = ev.target.checked; if (HAPTIC.on) HAPTIC.buzz(40); };
   }
@@ -1558,6 +1851,9 @@
         <li><b>Meteo:</b> è quello reale. La pioggia spegne i fuochi scoperti (usa la tettoia 🛖), il freddo richiede un mantello 🧥. Tocca l'orologio per i dettagli.</li>
         <li><b>Animali:</b> caccia cervi 🦌 e cinghiali 🐗, cattura galline 🐔 con la corda per il pollaio, pesca 🎣 nei fiumi e laghi. Attento agli orsi 🐻.</li>
         <li><b>Assedi:</b> ogni 7 notti arriva un branco che non teme il fuoco. Difenditi con muri 🪵🧱 e trappole 🪤.</li>
+        <li><b>Equipaggiamento:</b> nella scheda Addosso scegli arma, vestiti, zaino e accessori: si vedono sul personaggio.</li>
+        <li><b>Abilità:</b> tutto quello che fai ti dà esperienza. A ogni livello ottieni un punto per sbloccare un talento.</li>
+        <li><b>Terreno:</b> nei boschi e sulla sabbia vai più piano, sulle strade più veloce, in salita fai fatica. In acqua nuoti (stancante!) o navighi con la zattera 🛶. I lupi non nuotano.</li>
       </ul>`, [['Ok', null, 'primary']]);
   }
   function goHome() {
@@ -1614,13 +1910,25 @@
       touchZoom: 'center', scrollWheelZoom: 'center', minZoom: 15, maxZoom: 19, zoomSnap: 0.5,
       attributionControl: true, tap: false,
     }).setView([pos.lat, pos.lng], 18);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
+    setBaseLayer();
     map.attributionControl.setPrefix(false);
     map.on('click', onMapTap);
     playerEl = $('#player');
+    refreshPlayer(true);
+  }
+  let baseLayer = null;
+  function setBaseLayer() {
+    if (baseLayer) baseLayer.remove();
+    baseLayer = S.opt.topo
+      ? L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        subdomains: 'abc', maxZoom: 19, maxNativeZoom: 17, keepBuffer: 4, className: 'topo',
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
+      })
+      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4,
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      });
+    baseLayer.addTo(map);
   }
 
   function startGame(state, isNew) {
@@ -1643,6 +1951,7 @@
       cloudCheck();
       ONLINE.syncStructs(S.structs).catch(() => {});
     }
+    if (S.pts) $('#bar').classList.add('pts');
     resume();
     if (isNew) {
       modal(`<h2>Sopravvivi</h2>
@@ -1689,7 +1998,7 @@
   }
 
   function boot() {
-    $('#player span').innerHTML = art('player');
+    $('#player span').innerHTML = playerArt({});
     const hud = { hp: art('heart'), food: art('i_carneCotta'), water: art('i_acqua'), energy: art('bolt') };
     for (const k in hud) $(`#st-${k} i`).innerHTML = hud[k];
     setupJoystick();
@@ -1715,5 +2024,6 @@
   boot();
 
   // per i test
-  window.__shg = { others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; } };
+  window.__shg = { others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+    get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

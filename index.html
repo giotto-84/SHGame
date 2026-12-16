@@ -37,6 +37,7 @@
   </div>
   <div class="side">
     <button id="clock"></button>
+    <div id="terrain" hidden></div>
     <button id="menuBtn" aria-label="Menu">☰</button>
     <span id="onlineCount"></span>
   </div>
@@ -56,12 +57,15 @@
     <button data-open="inv">🎒<span>Zaino</span></button>
     <button data-open="craft">🔨<span>Crea</span></button>
     <button data-open="build">🏕️<span>Costruisci</span></button>
+    <button data-open="eq">🧍<span>Personaggio</span></button>
   </nav>
 </div>
 
 <section id="sheet" hidden>
   <div class="tabs">
     <button data-tab="inv">Zaino</button>
+    <button data-tab="eq">Addosso</button>
+    <button data-tab="skill">Abilità</button>
     <button data-tab="craft">Crea</button>
     <button data-tab="build">Costruisci</button>
     <button data-tab="quest">Missioni</button>
@@ -94,6 +98,7 @@
 <script src="js/audio.js"></script>
 <script src="js/art.js"></script>
 <script src="js/world.js"></script>
+<script src="js/terrain.js"></script>
 <script src="js/online.js"></script>
 <script src="js/game.js"></script>
 </body>

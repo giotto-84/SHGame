@@ -101,6 +101,12 @@ const ONLINE = (() => {
     channel = null; channelKey = null;
     hooks.onOthers && hooks.onOthers([]);
   }
+  // equipaggiamento degli altri: solo oggetti esistenti nel posto giusto
+  function cleanEq(eq) {
+    const out = {};
+    if (eq && typeof eq === 'object') for (const sl in SLOTS) { const k = eq[sl]; if (typeof k === 'string' && ITEMS[k] && ITEMS[k].slot === sl) out[sl] = k; }
+    return out;
+  }
   function updatePos(p, extra) {
     if (!user || !sb) return;
     const key = areaKey(p);
@@ -114,7 +120,7 @@ const ONLINE = (() => {
         for (const id in st) {
           if (id === user.id) continue;
           const m = st[id][st[id].length - 1];
-          if (m && typeof m.lat === 'number') list.push({ id, nick: String(m.nick || '?').slice(0, 20), lat: m.lat, lng: m.lng, day: m.day | 0 });
+          if (m && typeof m.lat === 'number') list.push({ id, nick: String(m.nick || '?').slice(0, 20), lat: m.lat, lng: m.lng, day: m.day | 0, eq: cleanEq(m.eq) });
         }
         hooks.onOthers && hooks.onOthers(list);
       });

@@ -132,9 +132,76 @@ const ART = (() => {
     uovo: `<ellipse cx="32" cy="36" rx="16" ry="20" fill="#f5ead6" ${O}/><ellipse cx="26" cy="28" rx="4" ry="6" fill="#fff"/>`,
     frittata: `<ellipse cx="32" cy="36" rx="26" ry="16" fill="#3b3b3b" ${O}/><ellipse cx="32" cy="34" rx="20" ry="11" fill="#f2d24a"/><circle cx="28" cy="33" r="6" fill="#f7a823"/><path d="M56 36h6" stroke="#243320" stroke-width="5" stroke-linecap="round"/>`,
   };
+  Object.assign(I, {
+    giubba: `<path d="M18 14h28l8 12-8 4v26H18V30l-8-4z" fill="#8a5a35" ${O}/><path d="M32 16v40M26 24h-4M42 24h-4" stroke="#c99a62" stroke-width="2"/>`,
+    armatura: `<path d="M18 14h28l8 12-8 4v26H18V30l-8-4z" fill="#b9c0c6" ${O}/><path d="M18 30h28M18 40h28M32 14v42" stroke="#7d868e" stroke-width="2"/><circle cx="14" cy="22" r="6" fill="#9aa3ab" ${O}/><circle cx="50" cy="22" r="6" fill="#9aa3ab" ${O}/>`,
+    cappello: `<ellipse cx="32" cy="40" rx="26" ry="8" fill="#e2c46a" ${O}/><path d="M20 40c0-14 6-20 12-20s12 6 12 20z" fill="#d6b453" ${O}/><path d="M20 36h24" stroke="#a0522d" stroke-width="4"/>`,
+    cappuccio: `<path d="M12 50c0-24 8-38 20-38s20 14 20 38H40c0-10-4-18-8-18s-8 8-8 18z" fill="#7a5233" ${O}/>`,
+    elmo: `<path d="M12 40c0-16 9-26 20-26s20 10 20 26z" fill="#b9c0c6" ${O}/><path d="M10 40h44v6H10z" fill="#9aa3ab" ${O}/><path d="M32 40v14" stroke="#7d868e" stroke-width="5" stroke-linecap="round"/>`,
+    sandali: `<path d="M8 46h22l2 6H8zM34 46h22l2 6H34z" fill="#c9a46a" ${O}/><path d="M14 38l8 8M22 38l-8 8M40 38l8 8M48 38l-8 8" stroke="#8a5a35" stroke-width="3"/>`,
+    stivali: `<path d="M10 14h14v30h8v10H10zM36 14h14v30h8v10H36z" fill="#6b4527" ${O}/><path d="M10 22h14M36 22h14" stroke="#a37d55" stroke-width="3"/>`,
+    lanterna: `<path d="M24 12h16M28 12V6h8v6" fill="none" ${O}/><rect x="20" y="14" width="24" height="36" rx="4" fill="#3b3b3b" ${O}/><rect x="25" y="19" width="14" height="26" rx="3" fill="#ffd34d"/><circle cx="32" cy="32" r="18" fill="#ffd34d" opacity=".25"/>`,
+    amuleto: `<path d="M10 10c4 22 40 22 44 0" fill="none" stroke="#8a5a35" stroke-width="3"/><path d="M26 28l6 26 6-26z" fill="#f3ead8" ${O}/><path d="M18 24l3 12 4-10zM46 24l-3 12-4-10z" fill="#f3ead8" ${O}/>`,
+    zanna: `<path d="M22 10c14 6 20 24 14 44-4-14-12-28-14-44z" fill="#f3ead8" ${O}/>`,
+    zattera: `<g fill="#a06a3c" ${O}><rect x="6" y="24" width="52" height="8" rx="4"/><rect x="6" y="34" width="52" height="8" rx="4"/><rect x="6" y="44" width="52" height="8" rx="4"/></g><path d="M16 22v32M48 22v32" stroke="#c9b15a" stroke-width="3"/>`,
+  });
   for (const k in I) A['i_' + k] = I[k];
   return A;
 })();
+
+// Personaggio composto a strati: vestiti, zaino, arma e accessori si vedono addosso.
+// Guarda a destra; opts: { swim, raft }
+function playerArt(eq = {}, opts = {}) {
+  const O = 'stroke="#243320" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"';
+  const skin = '#f0c9a0';
+  const torso = { giubba: '#8a5a35', armatura: '#b9c0c6', mantello: '#d9c9a3' }[eq.corpo] || '#d9c9a3';
+  const sleeve = { giubba: '#7a4e2e', armatura: '#9aa3ab' }[eq.corpo] || '#cbb98f';
+  let g = '';
+  if (opts.swim && opts.raft) {
+    // in piedi sulla zattera, sull'acqua
+    g += '<path d="M2 58c5-3 9-3 14 0s9 3 14 0 9-3 14 0 9 3 14 0 4-2 4-2v6H2z" fill="#4aa3df" opacity=".85"/>';
+    g += `<g fill="#a06a3c" ${O}><rect x="10" y="53" width="44" height="5" rx="2.5"/><rect x="12" y="57" width="40" height="4" rx="2"/></g>`;
+    opts = { ...opts, swim: false, onRaft: true };
+  } else if (!opts.swim) g += '<ellipse cx="32" cy="60" rx="12" ry="3" fill="#000" opacity=".2"/>';
+  // dietro il corpo: mantello e zaino
+  if (eq.corpo === 'mantello') g += `<path d="M24 25h14l6 25H18z" fill="#6b4527" ${O}/>`;
+  if (eq.zaino) g += `<rect x="15" y="25" width="11" height="17" rx="4" fill="${eq.zaino === 'zainoGrande' ? '#5e8a4a' : '#a8703f'}" ${O}/>` +
+    (eq.zaino === 'zainoGrande' ? `<rect x="14" y="21" width="12" height="5" rx="2.5" fill="#b48a4e" ${O}/>` : '');
+  // gambe
+  if (!opts.swim) {
+    const shoe = eq.piedi === 'stivali' ? `#6b4527` : eq.piedi === 'sandali' ? '#c9a46a' : skin;
+    const bootH = eq.piedi === 'stivali' ? 7 : 3;
+    for (const [cls, x] of [['leg l', 26], ['leg r', 33]]) {
+      g += `<g class="${cls}"><rect x="${x}" y="43" width="6" height="${opts.onRaft ? 10 : 13}" rx="2" fill="#4a5866" ${O}/>` +
+        `<rect x="${x - 1}" y="${56 - bootH - (opts.onRaft ? 3 : 0)}" width="9" height="${bootH + 1}" rx="1.5" fill="${shoe}" ${O}/></g>`;
+    }
+  }
+  // busto
+  g += `<rect x="23" y="24" width="18" height="21" rx="6" fill="${torso}" ${O}/>`;
+  if (eq.corpo === 'giubba') g += '<path d="M32 26v18M26 32h3M35 32h3" stroke="#c99a62" stroke-width="1.5"/>';
+  if (eq.corpo === 'armatura') g += `<path d="M23 33h18M23 39h18" stroke="#7d868e" stroke-width="1.5"/><circle cx="25" cy="27" r="4" fill="#9aa3ab" ${O}/>`;
+  if (eq.corpo === 'mantello') g += `<path d="M24 25c4 4 12 4 16 0" fill="#8a5a35" ${O}/>`;
+  g += `<path d="M23 41h18" stroke="#5a3a24" stroke-width="2.5"/>`;
+  if (eq.accessorio === 'amuleto') g += '<path d="M28 25l4 5 4-5" fill="none" stroke="#5a3a24" stroke-width="1.2"/><path d="M31 30l1 4 1-4z" fill="#f3ead8" stroke="#243320" stroke-width="1"/>';
+  if (eq.accessorio === 'lanterna') g += `<circle cx="24" cy="47" r="9" fill="#ffd34d" opacity=".3"/><rect x="21" y="43" width="6" height="8" rx="1.5" fill="#3b3b3b" ${O}/><rect x="22.5" y="45" width="3" height="4" fill="#ffd34d"/>`;
+  // testa
+  g += `<circle cx="33" cy="16" r="8" fill="${skin}" ${O}/><circle cx="37" cy="15" r="1.3" fill="#243320"/>`;
+  if (eq.testa === 'cappello') g += `<ellipse cx="33" cy="11" rx="13" ry="3" fill="#e2c46a" ${O}/><path d="M27 11c0-6 3-8 6-8s6 2 6 8z" fill="#d6b453" ${O}/><path d="M27 9.5h12" stroke="#a0522d" stroke-width="2"/>`;
+  else if (eq.testa === 'cappuccio') g += `<path d="M24 22c-2-10 2-16 9-16s10 4 10 8c-4-2-8-2-11 1-2 2-3 5-3 8z" fill="#7a5233" ${O}/>`;
+  else if (eq.testa === 'elmo') g += `<path d="M24 15c0-7 4-10 9-10s9 3 9 10z" fill="#b9c0c6" ${O}/><path d="M23 15h20" stroke="#7d868e" stroke-width="3"/><path d="M39 15v6" stroke="#7d868e" stroke-width="2.5"/>`;
+  else g += `<path d="M25 15c0-6 4-9 8-9s8 2 8 6c-3-1-6 0-8 1-2 1-5 1-8 2z" fill="#5a3a24" ${O}/>`;
+  // braccio con l'arma
+  const w = eq.arma;
+  let weapon = '';
+  if (w === 'lancia') weapon = `<path d="M30 58 46 10" stroke="#8a5a35" stroke-width="2.5" stroke-linecap="round"/><path d="M44 12l5-9 0 11z" fill="#9aa1a6" ${O}/>`;
+  else if (w === 'spadaFerro') weapon = `<path d="M37 41 49 13l3 1-9 30z" fill="#c9ced3" ${O}/><path d="M33 40l9 4" stroke="#8a5a35" stroke-width="3" stroke-linecap="round"/>`;
+  else if (w === 'ascia' || w === 'asciaFerro') weapon = `<path d="M34 50 44 22" stroke="#8a5a35" stroke-width="3" stroke-linecap="round"/><path d="M42 20c5-2 9 1 9 6-3-1-6-1-8 1l-3-3z" fill="${w === 'asciaFerro' ? '#c9ced3' : '#9aa1a6'}" ${O}/>`;
+  else if (w === 'piccone' || w === 'picconeFerro') weapon = `<path d="M36 50 42 22" stroke="#8a5a35" stroke-width="3" stroke-linecap="round"/><path d="M32 22c4-6 16-6 20 2-4-1-8-2-10-2s-6 0-10 0z" fill="${w === 'picconeFerro' ? '#c9ced3' : '#9aa1a6'}" ${O}/>`;
+  g += `<g class="arm">${weapon}<rect x="33" y="27" width="6" height="15" rx="3" fill="${sleeve}" ${O}/><circle cx="36" cy="42" r="3" fill="${skin}" ${O}/></g>`;
+  // acqua
+  if (opts.swim) g += `<path d="M6 44c4-3 8-3 12 0s8 3 12 0 8-3 12 0 8 3 12 0 6-2 6-2v18H6z" fill="#4aa3df" opacity=".85"/><path d="M10 46c3-2 6-2 9 0M38 46c3-2 6-2 9 0" stroke="#d8f0ff" stroke-width="1.5" fill="none"/>`;
+  return `<svg class="art pl" viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
+}
 
 // restituisce l'SVG per una chiave, oppure null
 function art(key, cls = '') {
