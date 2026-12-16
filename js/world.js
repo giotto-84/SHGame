@@ -58,7 +58,7 @@ function genCell(cx, cy) {
   const out = [];
   const n = 2 + Math.floor(r() * 3);
   for (let i = 0; i < n; i++) {
-    const type = pick(r, { albero: 26, pino: 6, roccia: 24, erba: 22, cespuglio: 14, ferro: 6 });
+    const type = pick(r, { albero: 26, pino: 6, roccia: 24, erba: 22, cespuglio: 14, ferro: 6, erbe: 6 });
     out.push({
       id: `c${cx}_${cy}_${i}`, kind: 'node', type,
       lat: (cy + 0.08 + r() * 0.84) * CELL, lng: (cx + 0.08 + r() * 0.84) * CELL,
@@ -70,6 +70,10 @@ function genCell(cx, cy) {
   else if (a < 0.135) out.push(animalAt(`c${cx}_${cy}_a`, 'cervo', cx, cy, r));
   else if (a < 0.16) out.push(animalAt(`c${cx}_${cy}_a`, 'gallina', cx, cy, r));
   else if (a < 0.168) out.push(animalAt(`c${cx}_${cy}_a`, 'cane', cx, cy, r));
+  else if (a < 0.176) out.push(animalAt(`c${cx}_${cy}_a`, 'pecora', cx, cy, r));
+  else if (a < 0.181) out.push(animalAt(`c${cx}_${cy}_a`, 'mucca', cx, cy, r));
+  // grotte: compaiono solo in montagna o tra le rocce (controllo nel gioco)
+  if (r() < 0.012) out.push({ id: `c${cx}_${cy}_g`, kind: 'node', type: 'grotta', lat: (cy + 0.2 + r() * 0.6) * CELL, lng: (cx + 0.2 + r() * 0.6) * CELL, mountain: true });
   // raramente una pozza d'acqua anche dove la mappa non ne ha
   if (r() < 0.035) {
     out.push({ id: `c${cx}_${cy}_w`, kind: 'node', type: 'sorgente',
@@ -96,13 +100,17 @@ function pointInPoly(lat, lng, poly) {
 const OSM_MIX = {
   bosco: { weights: { albero: 45, pino: 25, cespuglio: 15, erba: 10, roccia: 5 }, density: 1 / 900, animals: { cinghiale: 4, cervo: 4, orso: 1 } },
   parco: { weights: { albero: 45, cespuglio: 20, erba: 30, roccia: 5 }, density: 1 / 1100, animals: { coniglio: 5, cervo: 1, gallina: 2 } },
-  prato: { weights: { erba: 60, cespuglio: 25, albero: 10, roccia: 5 }, density: 1 / 2500, animals: { coniglio: 3, gallina: 4 } },
+  prato: { weights: { erba: 55, cespuglio: 20, erbe: 10, albero: 10, roccia: 5 }, density: 1 / 2500, animals: { coniglio: 3, gallina: 4, pecora: 2 } },
+  campi: { weights: { erba: 50, erbe: 15, cespuglio: 15, albero: 10, roccia: 10 }, density: 1 / 3500, animals: { mucca: 3, pecora: 3, gallina: 3, coniglio: 2 } },
 };
 
 // luoghi reali che diventano posti da esplorare
 function classifyPoi(tags) {
   if (!tags) return null;
   if (tags.amenity === 'pharmacy') return 'farmacia';
+  if (tags.natural === 'cave_entrance') return 'grotta';
+  // luoghi famosi: hanno un nome e una voce su Wikipedia/Wikidata
+  if (tags.name && (tags.wikidata || tags.wikipedia) && (tags.historic || tags.tourism || tags.amenity === 'place_of_worship')) return 'meraviglia';
   if (tags.shop) return 'magazzino';
   if (tags.historic || tags.amenity === 'place_of_worship' || tags.tourism === 'attraction') return 'rovine';
   if (tags.landuse === 'industrial' || tags.man_made === 'works' || tags.landuse === 'railway') return 'rottami';
@@ -117,6 +125,7 @@ function classify(tags) {
   if (tags.landuse === 'forest' || tags.natural === 'wood') return 'bosco';
   if (tags.natural === 'scrub' || tags.natural === 'heath') return 'bosco';
   if (tags.leisure === 'park' || tags.leisure === 'garden' || tags.landuse === 'orchard') return 'parco';
+  if (tags.landuse === 'farmland' || tags.landuse === 'meadow' || tags.landuse === 'farmyard') return 'campi';
   return 'prato';
 }
 
@@ -131,7 +140,7 @@ function processOsm(json, mx, my) {
     const poi = classifyPoi(el.tags);
     if (!poi && pts.length >= MAX - 60) continue;
     if (poi) {
-      if (pois >= 60) continue;
+      if (pois >= 60 && poi !== 'meraviglia') continue;
       const lat = el.lat ?? (el.center && el.center.lat), lng = el.lon ?? (el.center && el.center.lon);
       if (lat == null || !inBox(lat, lng)) continue;
       if (poi === 'rottami') {
@@ -215,7 +224,7 @@ const OVERPASS_URLS = [
 ];
 
 async function fetchOsm(mx, my) {
-  const key = `shg-osm3-${mx}_${my}`;
+  const key = `shg-osm4-${mx}_${my}`;
   try {
     const cached = localStorage.getItem(key);
     if (cached) return JSON.parse(cached);
@@ -226,10 +235,11 @@ async function fetchOsm(mx, my) {
     `node["amenity"="drinking_water"]${bb};node["natural"="spring"]${bb};` +
     `way["natural"="water"]${bb};way["waterway"~"^(river|stream|canal)$"]${bb};` +
     `way["natural"~"^(wood|scrub|heath|grassland)$"]${bb};` +
-    `way["landuse"~"^(forest|meadow|grass|orchard|village_green)$"]${bb};` +
+    `way["landuse"~"^(forest|meadow|grass|orchard|village_green|farmland|farmyard)$"]${bb};` +
     `way["leisure"~"^(park|garden)$"]${bb};);out geom 250;` +
     `(nwr["historic"~"^(ruins|castle|monument|archaeological_site|fort|tower)$"]${bb};` +
-    `nwr["amenity"="place_of_worship"]${bb};nwr["amenity"="pharmacy"]${bb};` +
+    `nwr["amenity"="place_of_worship"]${bb};nwr["amenity"="pharmacy"]${bb};node["natural"="cave_entrance"]${bb};` +
+    `nwr["tourism"~"^(attraction|museum|viewpoint)$"]["wikidata"]${bb};` +
     `nwr["shop"~"^(supermarket|convenience|bakery|greengrocer|butcher)$"]${bb};` +
     `way["landuse"~"^(industrial|railway)$"]${bb};);out center 90;`;
   let lastErr;

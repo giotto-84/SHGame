@@ -32,7 +32,9 @@ button.ghost { background: transparent; color: var(--ink); border: 1.5px solid r
 
 /* ---- mappa ---- */
 #map { position: fixed; inset: 0; background: #dfe6d2; }
-.leaflet-tile-pane { filter: saturate(.6) sepia(.18) hue-rotate(8deg) brightness(1.03); }
+/* stile Natura: OSM con colori morbidi (gli altri stili restano originali) */
+#map .leaflet-layer.natura { filter: saturate(.6) sepia(.18) hue-rotate(8deg) brightness(1.03); }
+#map .leaflet-layer.chiara { filter: saturate(.9); }
 .leaflet-container { font: inherit; }
 .leaflet-control-attribution { font-size: 10px; background: rgba(243,238,226,.75) !important; margin-bottom: calc(var(--safe-b)) !important; }
 .dest { stroke: var(--forest); stroke-width: 2; fill: var(--leaf); fill-opacity: .5; animation: pulse 1s infinite alternate; }
@@ -138,7 +140,8 @@ body:not(.playing) #player, body:not(.playing) #hud, body:not(.playing) #control
   background: var(--panel); color: var(--ink); border-radius: 10px; padding: 3px 9px; font-size: 12px; font-weight: 700;
   white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.2);
 }
-#terrain[hidden] { display: none; }
+#terrain[hidden], #sick[hidden] { display: none; }
+#sick { background: #ffe0c2; color: #8a3b10; border-radius: 10px; padding: 3px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 #terrain.warn { background: #ffd9d2; color: #8a2b1d; animation: blink 1s infinite; }
 #menuBtn { width: 44px; padding: 0; font-size: 20px; background: var(--panel); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 #netinfo {
@@ -505,7 +508,7 @@ body.leaves.playing #fx { display: block; }
 /* stagioni: colori di alberi e mappa */
 body[data-season=autunno] .t-albero svg { filter: sepia(.7) saturate(1.7) hue-rotate(-12deg); }
 body[data-season=inverno] .t-albero svg, body[data-season=inverno] .t-erba svg { filter: saturate(.35) brightness(1.18); }
-body[data-season=inverno] .leaflet-tile-pane { filter: saturate(.6) brightness(1.06); }
+body[data-season=inverno] #map .leaflet-tile-pane { filter: saturate(.75) brightness(1.06); }
 body:not([data-season=autunno]) #fx i:nth-child(2n) { display: none; }
 
 /* cane, mercante, record */
@@ -548,3 +551,40 @@ body.placing #controls, body.placing #joy { display: none; }
 .lookrow .sw.on { box-shadow: 0 0 0 3px var(--forest); }
 .lookrow .opt { min-height: 34px; padding: 0 10px; font-size: 13px; background: #fff; color: var(--ink); border-radius: 17px; }
 .lookrow .opt.on { background: var(--forest); color: #fff; }
+
+/* ---- 0.10: orto, luoghi famosi, diario, tinture ---- */
+.ent .crop { position: absolute; right: -2px; top: -4px; font-style: normal; font-size: 18px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); pointer-events: none; }
+.ent.landmark span { filter: drop-shadow(0 0 6px rgba(255,211,77,.9)); }
+.ent.landmark::after { content: ''; position: absolute; inset: 8% 8% 18%; border-radius: 50%; border: 2px dashed rgba(214,180,83,.9); animation: spin 12s linear infinite; pointer-events: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.t-pavimento span svg { opacity: .95; }
+.qbar.big { height: 12px; border-radius: 6px; margin: 10px 0; }
+ul.crops { list-style: none; padding: 0; margin: 6px 0; font-size: 14px; }
+ul.crops li { padding: 5px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
+.diary { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 5px; margin-bottom: 6px; }
+.diary span { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 10px; background: rgba(0,0,0,.06); font-size: 22px; opacity: .45; }
+.diary span.on { background: #fff; opacity: 1; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.diary small { font-size: 9px; font-weight: 700; text-align: center; line-height: 1.1; margin-top: 2px; }
+#modal h3 small { font-weight: 600; color: #6b6b5a; font-size: 11px; }
+.dyes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+button.dye { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+button.dye.none { background: var(--panel); color: var(--ink); font-size: 16px; }
+.field select { display: block; width: 100%; margin-top: 4px; padding: 8px; border-radius: 10px; border: 1.5px solid rgba(0,0,0,.2); font: inherit; background: #fff; }
+.wm-ic.bed span { background: #fff4c2; }
+.leaflet-popup-content button.travel { background: var(--fire); }
+.wmbar .ghost { width: 48px; font-size: 18px; }
+
+/* ---- pulsanti grandi ---- */
+body.big #act, body.big #act2 { min-height: 68px; font-size: 19px; padding: 0 22px; }
+body.big #bar button { width: 74px; height: 74px; font-size: 30px; }
+body.big #bar button span { font-size: 12px; }
+body.big #joy { width: 150px; height: 150px; bottom: calc(var(--safe-b) + 104px); }
+body.big #knob { width: 68px; height: 68px; margin: -34px 0 0 -34px; }
+body.big #controls { max-width: calc(100vw - 24px); }
+body.big #act, body.big #act2 { max-width: calc(100vw - 200px); }
+body.big .btnrow button { width: 54px; height: 54px; font-size: 24px; }
+body.big #sheet .body { font-size: 16px; }
+body.big #placebar button { min-height: 60px; font-size: 18px; }
+/* ---- mancini: joystick a destra ---- */
+body.lefty #joy { left: auto; right: 18px; }
+body.lefty #controls { right: auto; left: 12px; align-items: flex-start; }

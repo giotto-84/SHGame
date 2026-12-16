@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.9.2 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.10.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,21 @@ Versione attuale: **0.9.2 beta**. Il numero si vede nella schermata iniziale e n
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.10.0 · Fattoria, casa e scoperte
+
+- Agricoltura: nell'orto pianti grano, patate, un melo o bacche; annaffia (anche con la borraccia) e concima col cibo marcio; le stagioni contano
+- Cucina: pane, zuppa, patate al forno, marmellata, carne secca, formaggio, torta di mele; il cibo fresco va a male (nelle casse dura di più)
+- Malattie: carne cruda, cibo marcio e acqua di sorgente possono farti ammalare; si guarisce con tisana 🍵 o medicina 💊
+- Grotte in montagna 🕳️ con oro e cristalli: serve la lanterna, attento ai pipistrelli
+- Luoghi famosi reali 🏆 (monumenti e attrazioni da OpenStreetMap/Wikidata) con cimeli da collezionare
+- Animali da fattoria: mucche (2 corde) e pecore; la stalla dà latte e lana
+- Casa: letto (+50 salute), pavimento, porta, armadio
+- Diario dell'esploratore 📖 con premi per ogni sezione completa
+- Viaggio rapido ⚡ tra tende e letti dalla mappa del mondo
+- Nuovi vestiti (maglione, berretto, cappello da esploratore, scarponi da montagna, anello) e tinture 🎨 per cambiare colore
+- Menu: stile della mappa (Natura, Classica, Chiara, Rilievi), pulsanti grandi, modalità mancini
+- Offline: la mappa già vista resta salvata sul telefono
 
 ## 0.9.2 · Il tuo personaggio
 
@@ -72,4 +87,3 @@ Versione attuale: **0.9.2 beta**. Il numero si vede nella schermata iniziale e n
 ## 0.1.0 · Prima beta
 
 - Mappa reale, raccolta, crafting, costruzioni, notte e lupi
-
