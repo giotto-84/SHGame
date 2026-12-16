@@ -21,6 +21,8 @@
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
   let fireT = 0, boltT = 10, fish = null, wasNight = null;
+  let season = 'primavera', petE = null, merchantE = null, footAcc = 0, rippleT = 0, scoreT = 20, wmap = null, wmLayer = null;
+  const feet = [];
   let terr = null, rel = null, terrT = 0, swimming = false, sailing = false, drownT = 0, walkAcc = 0, playerKey = '';
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
@@ -33,6 +35,7 @@
       inv: {}, time: 0.08, day: 1, structs: [], dep: {}, gps: false, nextId: 1,
       stats: { kills: 0, crafted: 0, built: 0 },
       eq: {}, xp: {}, perks: [], pts: 0,
+      pins: [], found: [], tut: 0, rec: {}, seenVer: GAME_VERSION,
     };
   }
   // aggiunge i campi nuovi ai salvataggi delle versioni precedenti
@@ -58,6 +61,12 @@
     s.opt = Object.assign({ sound: true, vib: true, realWeather: true }, s.opt || {});
     for (const st of s.structs) if (st.type === 'cassa' && !st.items) st.items = {};
     s.c.sailed = s.c.sailed || 0;
+    s.c.walked = s.c.walked || 0;
+    s.c.trades = s.c.trades || 0;
+    s.pins = s.pins || [];
+    s.found = s.found || [];
+    s.rec = s.rec || {};
+    if (s.tut === undefined) s.tut = 99;   // le partite già iniziate saltano il tutorial
     s.xp = s.xp || {};
     s.perks = s.perks || [];
     s.pts = s.pts || 0;
@@ -80,9 +89,13 @@
   }
   const inc = (obj, k, n = 1) => { obj[k] = (obj[k] || 0) + n; };
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function totalLevel() { return Object.keys(SKILLS).reduce((n, k) => n + levelOf(S.xp[k] || 0), 0); }
   function save() {
     if (!S) return;
     S.savedAt = now();
+    const r = S.rec;
+    r.bestDay = Math.max(r.bestDay || 1, S.day);
+    r.level = Math.max(r.level || 8, totalLevel());
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* ignora */ }
   }
   function loadSave() {
@@ -191,10 +204,11 @@
     if (!playerEl) return;
     const eq = { ...S.eq };
     if (gather && gather.tool) eq.arma = gather.tool;
-    const key = JSON.stringify(eq) + swimming + sailing;
+    const raft = sailing && (owns('barca') ? 'barca' : true);
+    const key = JSON.stringify(eq) + swimming + raft;
     if (key === playerKey && !force) return;
     playerKey = key;
-    playerEl.querySelector('span').innerHTML = playerArt(eq, { swim: swimming, raft: sailing });
+    playerEl.querySelector('span').innerHTML = playerArt(eq, { swim: swimming, raft });
   }
   // quanti pezzi di k entrano ancora in inv
   function roomFor(inv, cap, k) {
@@ -290,7 +304,7 @@
   }
   function isGone(e) {
     if (e.kind === 'struct') return false;
-    if (e.dead) return true;
+    if (e.dead || e.sunk) return true;
     const t = S.dep[e.id];
     return !!(t && t > now());
   }
@@ -452,6 +466,17 @@
       if (e.kind === 'animal' && e.dead && !S.dep[e.id] && !e.wolf) {
         e.dead = false; e.hp = ANIMALS[e.type].hp; e.lat = e.home.lat; e.lng = e.home.lng; e.aggro = false;
       }
+      // risorse e animali capitati in acqua: spariscono, qualcuno diventa un relitto
+      if (e.wet === undefined && e.kind !== 'struct' && !e.wolf && !(NODES[e.type] && NODES[e.type].water) && dist(e, S.pos) < VIEW_RANGE) {
+        const t = TERRAIN.at(e);
+        if (t) {
+          e.wet = t === 'acqua';
+          if (e.wet) {
+            if (e.kind === 'node' && rng(strHash(e.id))() < 0.12) { show(e, false); e.type = 'relitto'; }
+            else e.sunk = true;
+          }
+        }
+      }
       show(e, !isGone(e) && dist(e, S.pos) < VIEW_RANGE);
     }
   }
@@ -544,7 +569,7 @@
         startGather(e, 0.7, () => {
           S.water = Math.min(100, S.water + 40);
           S.c.drinks++;
-          if (e.type === 'fontanella' && !S.c.fontanelle.includes(e.id)) S.c.fontanelle.push(e.id);
+          if (e.type === 'fontanella' && !S.c.fontanelle.includes(e.id)) { S.c.fontanelle.push(e.id); discover(e); }
           let msg = '+40 sete';
           if (has('borraccia')) {
             const want = Math.max(0, 5 - (S.inv.acqua || 0));
@@ -573,6 +598,7 @@
       if ((e.type === 'ferro' || e.type === 'rottami') && P('venaRicca') && items.ferroGrezzo) items.ferroGrezzo += 1;
       if ((e.type === 'erba' || e.type === 'cespuglio') && P('maniSvelte')) time *= 0.6;
       if (e.type === 'cespuglio' && P('erborista') && Math.random() < 0.2) items.benda = 1;
+      if (items.bacche) items.bacche = Math.max(1, items.bacche + ({ inverno: -2, estate: 1, autunno: 2 }[season] || 0));
       if (sk) time *= 1 - (lv(sk) - 1) * 0.03;
       const tool = (TOOL_FOR[e.type] || []).find(t => owns(t));
       startGather(e, time * (S.energy < 10 ? 1.6 : 1), () => {
@@ -580,9 +606,9 @@
         for (const k in items) inc(S.c.gather, k, items[k] - (lost[k] || 0));
         useTool(TOOL_FOR[e.type]);
         if (sk) addXp(sk, d.explore ? 12 : 4);
-        if (d.explore) { S.c.explore++; toast(`Hai esplorato: ${entName(e)}`); }
+        if (d.explore) { S.c.explore++; discover(e); toast(`Hai esplorato: ${entName(e)}`); }
         SFX.play('pickup');
-        S.dep[e.id] = now() + d.respawn * 1000;
+        S.dep[e.id] = now() + d.respawn * 1000 * (season === 'primavera' ? 0.75 : 1);
         S.energy = Math.max(0, S.energy - 2);
         show(e, false);
         floatText('+' + itemsText(items));
@@ -591,6 +617,7 @@
       if (attackCd > 0) return;
       attackCd = P('furia') ? 0.42 : 0.6;
       const ad = ANIMALS[e.type];
+      if (ad.tame) { target = null; return tameDog(e); }
       if (ad.catchable && has('corda')) return catchAnimal(e);
       const dmg = weaponDmg();
       if (S.eq.arma) useTool([S.eq.arma]);
@@ -633,6 +660,18 @@
     show(e, false);
     target = null;
     S.dep[e.id] = now() + ANIMALS[e.type].respawn * 1000;
+  }
+  function tameDog(e) {
+    if (S.pet) return toast(`Hai già un cane: ${S.pet.name} 🐕`);
+    const food = has('carneCotta') ? 'carneCotta' : has('carne') ? 'carne' : null;
+    if (!food) return toast('Il cane ha fame: portagli della carne 🍖 per farlo amico', 'warn');
+    pay({ [food]: 1 });
+    e.dead = true; show(e, false);
+    S.dep[e.id] = now() + ANIMALS[e.type].respawn * 1000;
+    S.pet = { name: 'Fido', hp: 60, max: 60 };
+    addXp('caccia', 10);
+    SFX.play('quest'); HAPTIC.buzz([30, 30, 60]);
+    askText('🐕 Hai un nuovo amico!', 'Ti seguirà e ti difenderà dai lupi. Come lo chiami?', 'Fido', n => { S.pet.name = n.slice(0, 16) || 'Fido'; toast(`${S.pet.name} è il tuo cane 🐕`); });
   }
   function killAnimal(e) {
     const d = ANIMALS[e.type];
@@ -682,7 +721,7 @@
     switch (s.type) {
       case 'tenda': return sleep(s);
       case 'orto': {
-        const left = ORTO_TIME * 1000 - (now() - s.t);
+        const left = ORTO_TIME * 1000 * (season === 'inverno' ? 1.5 : 1) - (now() - s.t);
         if (left <= 0) {
           const n = P('polliceVerde') ? 6 : 4;
           give({ bacche: n });
@@ -695,6 +734,8 @@
       }
       case 'falo': case 'banco': case 'fornace':
         return openSheet('craft');
+      case 'mercante':
+        return openTrade();
       case 'cassa':
         chestId = s.id;
         return openSheet('chest');
@@ -935,6 +976,7 @@
     const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 50;
     const p = offsetM(S.pos, Math.cos(a) * r, Math.sin(a) * r);
     if (!siege && nearLight(p)) return;
+    if (TERRAIN.isWater(p)) return;
     let type = 'lupo';
     if (siege && !S.siege.alpha && Math.random() < 0.35) { type = 'capobranco'; S.siege.alpha = true; }
     const w = initEnt({ id: 'w' + (wolfN++), kind: 'animal', type, lat: p.lat, lng: p.lng, wolf: true, fearless: !!siege });
@@ -1037,18 +1079,19 @@
       rel = TERRAIN.relief(S.pos);
       const sw = terr === 'acqua';
       if (sw && !swimming) {
-        if (owns('zattera')) toast('🛶 Sali sulla zattera');
+        if (owns('barca')) toast('⛵ Sali sulla barca');
+        else if (owns('zattera')) toast('🛶 Sali sulla zattera');
         else toast('🏊 Stai nuotando: ti stanchi in fretta! Costruisci una zattera', 'warn');
         SFX.play('splash');
       }
       swimming = sw;
-      sailing = sw && owns('zattera');
+      sailing = sw && (owns('zattera') || owns('barca'));
     }
 
     // bisogni (il meteo li modifica)
     const fx = weatherEffects();
-    S.food -= dt / 5 * fx.food * (P('resistente') ? 0.85 : 1);
-    S.water -= dt / 3.5 * fx.water * (P('cammello') ? 0.85 : 1) * (terr === 'sabbia' ? 1.2 : 1);
+    S.food -= dt / 5 * fx.food * (P('resistente') ? 0.85 : 1) * (season === 'inverno' ? 1.1 : 1);
+    S.water -= dt / 3.5 * fx.water * (P('cammello') ? 0.85 : 1) * (terr === 'sabbia' ? 1.2 : 1) * (season === 'estate' ? 1.15 : 1);
     S.hp -= dt * fx.cold;
     if (S.food <= 0 || S.water <= 0) S.hp -= dt * 1.2;
     else if (S.food > 40 && S.water > 40) S.hp += dt / 3;
@@ -1084,7 +1127,7 @@
       // pendenza in salita/discesa (dati di altitudine reali)
       const grade = rel ? rel.slope.x * dir.x + rel.slope.y * dir.y : 0;
       const slopeMul = grade > 0 ? Math.max(0.45, 1 - grade * 2.5) : Math.min(1.15, 1 - grade);
-      const ground = swimming ? (sailing ? 1.3 : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed;
+      const ground = swimming ? (sailing ? (owns('barca') ? 2 : 1.3) : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed;
       const sp = SPEED * dir.l * (S.energy < 10 ? 0.55 : 1) * Math.max(0.6, 1 + gear('speed')) *
         (P('maratoneta') ? 1.1 : 1) * ground * (swimming ? 1 : slopeMul);
       const step = sp * dt;
@@ -1096,6 +1139,12 @@
       S.energy = Math.max(0, S.energy - dt * drain);
       if (sailing) S.c.sailed += step;
       else if (!swimming) {
+        S.c.walked += step;
+        // impronte sulla sabbia e sulla neve
+        if (terr === 'sabbia' || terr === 'ghiaccio' || (season === 'inverno' && W.kind === 'neve' && terr !== 'strada')) {
+          footAcc += step;
+          if (footAcc > 1.4) { footAcc = 0; addFoot(); }
+        }
         walkAcc += step;
         if (walkAcc >= 100) { walkAcc -= 100; addXp('vita', 2); }
       }
@@ -1127,7 +1176,12 @@
       }
     }
 
+    if (swimming) {
+      rippleT -= dt;
+      if (rippleT <= 0) { rippleT = moving ? 0.45 : 1.3; addRipple(); }
+    }
     updateAnimals(dt);
+    updatePet(dt);
     updateWolves(dt);
     ambience(dt);
     weatherTick(dt);
@@ -1174,6 +1228,7 @@
     playerEl.classList.toggle('swim', swimming);
     playerEl.classList.toggle('work', !!gather && !gather.ent.ref && !NODES[gather.ent.type]?.water);
     refreshPlayer();
+    document.body.classList.toggle('leaves', !swimming && (terr === 'bosco' || (season === 'autunno' && terr !== 'citta' && terr !== 'strada')));
   }
 
   function frame(t) {
@@ -1272,7 +1327,7 @@
       if (!$('#sheet').hidden) renderSheet();
     }
     const q = activeQuests()[0], chip = $('#quest');
-    if (!q) { chip.hidden = true; return; }
+    if (!q || S.tut < TUTORIAL.length) { chip.hidden = true; return; }
     chip.hidden = false;
     const cur = Math.min(q.n, q.p(S.c, S));
     chip.innerHTML = `<b>📜</b> ${q.t} <span>${cur}/${q.n}</span>`;
@@ -1284,8 +1339,10 @@
   function simWeather() {
     // meteo simulato, uguale per tutto il giorno di gioco
     const r = rng(hash(S.day, Math.round(S.pos.lat * 10), Math.round(S.pos.lng * 10)));
-    const kind = pick(r, { sereno: 45, nuvoloso: 25, pioggia: 15, nebbia: 7, temporale: 5, neve: 3 });
-    const temp = kind === 'neve' ? -2 : Math.round(8 + r() * 22);
+    const winter = season === 'inverno', summer = season === 'estate';
+    const kind = pick(r, { sereno: summer ? 60 : 45, nuvoloso: 25, pioggia: 15, nebbia: winter ? 12 : 7, temporale: summer ? 7 : 4, neve: winter ? 18 : 0 });
+    const base = { inverno: -2, primavera: 10, estate: 20, autunno: 8 }[season];
+    const temp = kind === 'neve' ? -2 - Math.round(r() * 4) : Math.round(base + r() * 12);
     return { kind, temp, wind: Math.round(r() * 25), real: false, day: S.day };
   }
   async function updateWeather(force) {
@@ -1337,6 +1394,7 @@
     fireT -= dt;
     if (fireT <= 0) {
       fireT = 10;
+      updateSeason();
       if (W.kind === 'pioggia' || W.kind === 'temporale') {
         for (const s of S.structs) {
           if ((s.type === 'falo' || s.type === 'torcia') && !s.out && !covered(s) && Math.random() < 0.12) {
@@ -1363,6 +1421,7 @@
     const fx = weatherEffects();
     modal(`<h2>${WEATHER[W.kind].icon} ${WEATHER[W.kind].name} · ${W.temp}°C</h2>
       <p>${W.real ? 'Meteo reale della tua zona in questo momento.' : 'Meteo simulato (attiva il meteo reale dal menu).'} Vento ${W.wind} km/h.</p>
+      <p><b>${SEASONS[season].icon} ${SEASONS[season].name}</b>: ${SEASONS[season].note}.</p>
       <p class="note">${siegeNow() ? '⚠️ Assedio in corso: resisti fino all\'alba!' : `Prossimo assedio: notte del giorno ${nextSiegeDay()}.`}</p>
       ${fx.notes.length ? '<ul class="howto">' + fx.notes.map(n => `<li>${n}</li>`).join('') + '</ul>' : '<p class="note">Nessun effetto particolare.</p>'}`,
       [['Ok', null, 'primary']]);
@@ -1390,7 +1449,9 @@
       let score = d;
       if (e.kind === 'animal') {
         const threat = e.aggro || (ANIMALS[e.type].hostile && isNight());
-        score += threat ? -100 : ANIMALS[e.type].catchable && has('corda') ? 0 : 30;
+        const ad = ANIMALS[e.type];
+        const friendly = (ad.catchable && has('corda')) || (ad.tame && !S.pet && (has('carne') || has('carneCotta')));
+        score += threat ? -100 : friendly ? 0 : 30;
       }
       if (e.kind === 'struct') score -= 6;
       if (score < bs) { bs = score; best = e; }
@@ -1400,11 +1461,13 @@
   function actLabel(e) {
     const d = defOf(e);
     if (e.kind === 'node') return d.water ? `💧 Bevi` : d.explore ? `🔎 Esplora · ${entName(e)}` : `✋ Raccogli · ${d.name}`;
+    if (e.kind === 'animal' && d.tame) return S.pet ? `🐕 ${d.name}` : `🍖 Addomestica · ${d.name}`;
     if (e.kind === 'animal') return d.catchable && has('corda') ? `🪢 Cattura · ${d.name}` : `⚔️ Attacca · ${d.name}`;
     if (e.ref && e.ref.out) return `🔥 Riaccendi · ${d.name}`;
     if (d.wall) return e.ref.hp < d.hp ? `🔨 Ripara · ${d.name}` : `${d.icon} ${d.name}`;
     switch (e.type) {
       case 'tenda': return isNight() ? '😴 Dormi' : '😴 Riposa';
+      case 'mercante': return '🤝 Commercia';
       case 'orto': return '🌱 Orto';
       case 'pollaio': return '🐔 Pollaio';
       case 'falo': return '🍖 Cucina';
@@ -1424,7 +1487,7 @@
     const h = hour();
     const hh = String(Math.floor(h)).padStart(2, '0'), mm = String(Math.floor((h % 1) * 60 / 10) * 10).padStart(2, '0');
     const wi = W.kind === 'sereno' && isNight() ? '🌙' : WEATHER[W.kind].icon;
-    $('#clock').textContent = `${siegeNow() ? '⚠️ ' : ''}${hh}:${mm} · G${S.day} · ${wi} ${W.temp}°`;
+    $('#clock').textContent = `${siegeNow() ? '⚠️ ' : ''}${hh}:${mm} · G${S.day} · ${SEASONS[season].icon} ${wi} ${W.temp}°`;
 
     // buio: rampa 19–21 e 5–7
     let dark;
@@ -1447,7 +1510,7 @@
     if (T || rel) {
       tc.hidden = false;
       const g = rel ? Math.hypot(rel.slope.x, rel.slope.y) : 0;
-      tc.textContent = (swimming ? (sailing ? '🛶 In zattera' : '🏊 Nuoti') : T ? `${T.icon} ${T.name}` : '') +
+      tc.textContent = (swimming ? (sailing ? (owns('barca') ? '⛵ In barca' : '🛶 In zattera') : '🏊 Nuoti') : T ? `${T.icon} ${T.name}` : '') +
         (rel ? ` · ⛰️ ${Math.round(rel.alt)} m${g > 0.15 ? ' · ripido' : g > 0.06 ? ' · pendio' : ''}` : '');
       tc.classList.toggle('warn', swimming && !sailing);
     } else tc.hidden = true;
@@ -1460,6 +1523,8 @@
     $('#act2').hidden = !fishEnt;
     if (!$('#sheet').hidden && $('#sheet').dataset.tab === 'craft') refreshCraftNeeds();
     checkQuests();
+    tutorialTick();
+    merchantTick();
   }
 
   // ---------- Pannelli ----------
@@ -1496,6 +1561,9 @@
         `<div class="stats4"><span>⚔️ Danno <b>${weaponDmg()}</b></span><span>🛡️ Difesa <b>${Math.round(armorCut() * 100 + (P('pelleDura') ? 15 : 0))}%</b></span>` +
         `<span>🔥 Calore <b>${gear('warm')}</b></span><span>👟 Velocità <b>${spd >= 0 ? '+' : ''}${spd}%</b></span></div>` +
         '<p class="note">Tocca un oggetto che indossi per toglierlo. Quello che indossi non occupa spazio nello zaino.</p>' +
+        (S.pet ? `<div class="row small petrow"><span class="ic">${art('cane')}</span><div class="mid"><b>${esc(S.pet.name)}</b>` +
+          `<div class="desc">${S.pet.down && S.pet.down > now() ? `Si sta riprendendo a casa (${Math.ceil((S.pet.down - now()) / 60000)} min)` : `Salute ${Math.round(S.pet.hp)}/${S.pet.max} · ti difende dai nemici`}</div></div>` +
+          `<button class="ghost" data-petname="1">Nome</button></div>` : '') +
         (wear.length ? '<h3>Nello zaino</h3>' + wear.map(k => {
           const it = ITEMS[k], info = [];
           if (it.dmg) info.push(`⚔️ ${it.dmg}`);
@@ -1576,7 +1644,7 @@
       refreshCraftNeeds();
     } else if (tab === 'build') {
       const near = S.structs.filter(s => dist(s, S.pos) < 30);
-      body.innerHTML = Object.entries(STRUCTS).map(([k, d]) =>
+      body.innerHTML = Object.entries(STRUCTS).filter(([, d]) => !d.npc).map(([k, d]) =>
         `<div class="row"><span class="ic">${art(k) || d.icon}</span><div class="mid"><b>${d.name}</b><div class="desc">${d.desc}</div>` +
         `<div class="cost">${costHtml(costOf(d))}</div></div><button data-build="${k}" ${canPay(costOf(d)) ? '' : 'disabled'}>Costruisci</button></div>`
       ).join('') + (near.length ? '<h3>Strutture qui vicino</h3>' + near.map(s =>
@@ -1624,6 +1692,7 @@
       else if (b.dataset.equip) equip(b.dataset.equip);
       else if (b.dataset.uneq) unequip(b.dataset.uneq);
       else if (b.dataset.perk) unlockPerk(b.dataset.perk);
+      else if (b.dataset.petname) askText('Nome del cane', '', S.pet.name, n => { if (n) S.pet.name = n.slice(0, 16); renderSheet(); });
       else if (b.dataset.put) moveChest(b.dataset.put, true);
       else if (b.dataset.take) moveChest(b.dataset.take, false);
       else if (b.dataset.putall) {
@@ -1783,6 +1852,11 @@
     if (remoteT <= 0) { remoteT = 60; refreshRemote(); }
     giftT -= dt;
     if (giftT <= 0) { giftT = 20; checkGifts(); }
+    scoreT -= dt;
+    if (scoreT <= 0) {
+      scoreT = 120;
+      ONLINE.pushScore({ best_day: Math.max(S.rec.bestDay || 1, S.day), level: totalLevel(), sieges: S.c.sieges, kills: S.stats.kills }).catch(() => {});
+    }
   }
   function openAccount() {
     const box = $('#modal .box');
@@ -1824,6 +1898,235 @@
     };
   }
 
+  // ---------- Stagioni ----------
+  function updateSeason() {
+    const sn = seasonOf(new Date(), S.pos.lat);
+    if (sn !== season && running) toast(`${SEASONS[sn].icon} È arrivata la stagione: ${SEASONS[sn].name}`);
+    season = sn;
+    document.body.dataset.season = sn;
+  }
+
+  // ---------- Effetti ----------
+  function fxMarker(cls, html, life, p = S.pos) {
+    const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ className: cls, html, iconSize: [20, 20], iconAnchor: [10, 4] }), interactive: false, keyboard: false }).addTo(map);
+    setTimeout(() => m.remove(), life);
+    return m;
+  }
+  function addFoot() {
+    const deg = Math.round(90 - facing * 180 / Math.PI);
+    feet.push(fxMarker('foot', `<i style="transform:rotate(${deg}deg)"></i>`, 9000));
+    while (feet.length > 40) feet.shift().remove();
+  }
+  function addRipple() { fxMarker('ripple', '<i></i>', 1600); }
+
+  // ---------- Cane ----------
+  function updatePet(dt) {
+    const pt = S.pet;
+    const away = !pt || (pt.down && pt.down > now());
+    if (away) { if (petE) { petE.marker.remove(); petE = null; } return; }
+    if (pt.down) { pt.down = 0; pt.hp = pt.max; toast(`🐕 ${pt.name} è tornato da te!`); }
+    if (!petE) {
+      const p = offsetM(S.pos, -3, -1);
+      petE = { lat: p.lat, lng: p.lng, cd: 0, warned: 0, marker: L.marker([p.lat, p.lng], {
+        icon: L.divIcon({ className: 'ent pet has-art', html: `<span>${art('cane')}</span>`, iconSize: [40, 40], iconAnchor: [20, 32] }),
+        interactive: false, keyboard: false }).addTo(map) };
+    }
+    pt.hp = Math.min(pt.max, pt.hp + dt * 0.4);
+    petE.cd -= dt;
+    let foe = null, fd = 24;
+    for (const w of ents.values()) {
+      if (w.kind !== 'animal' || w.dead || isGone(w)) continue;
+      const ad = ANIMALS[w.type];
+      if (!(w.aggro || (ad.hostile && isNight())) || !ad.dmg) continue;
+      const d = dist(w, S.pos);
+      if (d < fd) { fd = d; foe = w; }
+    }
+    if (foe && now() - petE.warned > 60000) { petE.warned = now(); toast(`🐕 ${pt.name} abbaia e corre contro ${ANIMALS[foe.type].name.toLowerCase()}!`); }
+    const goal = foe || S.pos;
+    const d = dist(petE, goal);
+    let dir = null;
+    if (!foe && d > 40) { const p = offsetM(S.pos, -3, -1); petE.lat = p.lat; petE.lng = p.lng; }
+    else if (foe && d < 1.6) {
+      if (petE.cd <= 0) {
+        petE.cd = 1;
+        foe.hp -= 10; foe.aggro = true;
+        updateHpBar(foe);
+        if (dist(foe, S.pos) < 60) SFX.play('hit');
+        if (foe.hp <= 0) killAnimal(foe);
+      }
+      pt.hp -= ANIMALS[foe.type].dmg * dt * 0.35;
+      if (pt.hp <= 0) {
+        pt.down = now() + 300000;
+        toast(`🐕 ${pt.name} è ferito ed è tornato a casa: lo rivedrai tra 5 minuti`, 'warn');
+        return;
+      }
+    } else if (d > (foe ? 1.2 : 3)) {
+      const v = vecM(petE, goal);
+      dir = { x: v.x / d, y: v.y / d };
+      const step = Math.min(d - (foe ? 1.2 : 2.5), (foe || d > 8 ? 7.5 : 5.2) * dt);
+      if (step > 0) { const p = offsetM(petE, dir.x * step, dir.y * step); petE.lat = p.lat; petE.lng = p.lng; }
+    }
+    petE.marker.setLatLng([petE.lat, petE.lng]);
+    const el = petE.marker.getElement();
+    if (el && dir) { el.classList.toggle('flip', dir.x > 0); el.classList.add('run'); }
+    else if (el) el.classList.remove('run');
+  }
+
+  // ---------- Mercante ----------
+  function merchantTick() {
+    const h = hour();
+    const on = S.day % MERCHANT_EVERY === 0 && !isSiegeDay(S.day) && h >= 9 && h < 18;
+    if (on && !merchantE) {
+      const p = offsetM(S.home, 7, 2);
+      merchantE = { id: 'npc_m', kind: 'struct', type: 'mercante', lat: p.lat, lng: p.lng, ref: {} };
+      ents.set(merchantE.id, merchantE);
+      visTimer = 0;
+      if (S.merchantSeen !== S.day) {
+        S.merchantSeen = S.day;
+        toast(dist(S.home, S.pos) < 300 ? '🧑‍🌾 Un mercante è arrivato al tuo campo!' : '🧑‍🌾 Un mercante ti aspetta al tuo campo fino alle 18', 'quest');
+      }
+    } else if (!on && merchantE) {
+      show(merchantE, false);
+      ents.delete(merchantE.id);
+      if (target === merchantE) target = null;
+      merchantE = null;
+    }
+  }
+  function todayTrades() {
+    const r = rng(hash(S.day, 4242));
+    const idx = [...TRADES.keys()].sort(() => r() - 0.5).slice(0, 4);
+    return idx.map(i => ({ i, ...TRADES[i] }));
+  }
+  function openTrade() {
+    if (!S.traded || S.traded.day !== S.day) S.traded = { day: S.day, n: {} };
+    const box = $('#modal .box');
+    const draw = () => {
+      box.innerHTML = `<h2>🧑‍🌾 Mercante viaggiatore</h2><p class="note">Ogni offerta vale al massimo 2 volte. Torna fra ${MERCHANT_EVERY} giorni per nuove offerte.</p>` +
+        todayTrades().map(t => {
+          const left = 2 - (S.traded.n[t.i] || 0);
+          const named = o => Object.entries(o).map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()} ${ITEMS[k].icon}`).join(', ');
+          return `<div class="row trade"><div class="mid"><div class="give">Dai: ${named(t.give)} <small>(hai ${Object.keys(t.give).map(k => S.inv[k] || 0).join('/')})</small></div><div class="get">Ricevi: ${named(t.get)}</div></div>` +
+            `<button data-trade="${t.i}" ${left > 0 && canPay(t.give) ? '' : 'disabled'}>${left > 0 ? 'Scambia' : 'Finito'}</button></div>`;
+        }).join('') + '<div class="btns"><button class="primary" id="tradeClose">Chiudi</button></div>';
+      $('#tradeClose').onclick = () => { $('#modal').hidden = true; };
+      for (const b of box.querySelectorAll('[data-trade]')) b.onclick = () => {
+        const i = +b.dataset.trade, t = TRADES[i];
+        if ((S.traded.n[i] || 0) >= 2 || !canPay(t.give)) return;
+        pay(t.give);
+        if (!fitsAll(t.get)) { addItems(t.give); return toast('Zaino pieno', 'warn'); }
+        give(t.get);
+        S.traded.n[i] = (S.traded.n[i] || 0) + 1;
+        S.c.trades++;
+        SFX.play('craft');
+        toast(`Scambio fatto: ${itemsText(t.get)}`);
+        draw();
+      };
+    };
+    draw();
+    $('#modal').hidden = false;
+  }
+
+  // ---------- Mappa del mondo ----------
+  function discover(e) {
+    if (S.found.some(f => f.id === e.id)) return;
+    S.found.push({ id: e.id, t: e.type, n: e.name || '', lat: +e.lat.toFixed(6), lng: +e.lng.toFixed(6) });
+    if (S.found.length > 400) S.found.shift();
+  }
+  function wmIcon(html, cls = '') {
+    return L.divIcon({ className: 'wm-ic ' + cls, html: `<span>${html}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+  }
+  function drawWorldMap() {
+    wmLayer.clearLayers();
+    const go = (p, label) => `<b>${label}</b><br><button data-go="${p.lat},${p.lng}">🚶 Vai qui</button>`;
+    for (const f of S.found) {
+      const d = NODES[f.t];
+      if (!d) continue;
+      L.marker([f.lat, f.lng], { icon: wmIcon(d.icon) }).bindPopup(go(f, esc(f.n ? `${d.name} · ${f.n}` : d.name))).addTo(wmLayer);
+    }
+    for (const st of S.structs) {
+      const d = STRUCTS[st.type];
+      if (d.wall || d.trap || st.type === 'torcia') continue;
+      L.marker([st.lat, st.lng], { icon: wmIcon(d.icon, 'small') }).bindPopup(go(st, d.name)).addTo(wmLayer);
+    }
+    S.pins.forEach((pn, i) => {
+      L.marker([pn.lat, pn.lng], { icon: wmIcon('📍', 'pin') }).bindPopup(go(pn, esc(pn.name)) + ` <button class="ghost" data-delpin="${i}">Elimina</button>`).addTo(wmLayer);
+    });
+    L.marker([S.home.lat, S.home.lng], { icon: wmIcon('🏠') }).bindPopup(go(S.home, 'Casa')).addTo(wmLayer);
+    L.marker([S.pos.lat, S.pos.lng], { icon: wmIcon('', 'me'), interactive: false }).addTo(wmLayer);
+    $('#wmInfo').textContent = `🔎 ${S.found.length} luoghi · 🥾 ${(S.c.walked / 1000).toFixed(1)} km · tocca la mappa per un segnaposto`;
+  }
+  function openWorldMap() {
+    $('#worldmap').hidden = false;
+    if (!wmap) {
+      wmap = L.map('wm', { zoomControl: true, attributionControl: true, minZoom: 3, maxZoom: 18 }).setView([S.pos.lat, S.pos.lng], 15);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(wmap);
+      wmap.attributionControl.setPrefix(false);
+      wmLayer = L.layerGroup().addTo(wmap);
+      wmap.on('click', ev => {
+        askText('📍 Nuovo segnaposto', '', 'Il mio posto', name => {
+          S.pins.push({ name: name || 'Segnaposto', lat: +ev.latlng.lat.toFixed(6), lng: +ev.latlng.lng.toFixed(6) });
+          if (S.pins.length > 50) S.pins.shift();
+          drawWorldMap();
+        });
+      });
+    } else {
+      wmap.invalidateSize();
+      wmap.setView([S.pos.lat, S.pos.lng], wmap.getZoom());
+    }
+    drawWorldMap();
+  }
+  function onWorldMapClick(ev) {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.classList.contains('close')) $('#worldmap').hidden = true;
+    else if (b.dataset.go) {
+      if (S.gps) return toast('In modalità GPS ci devi andare a piedi davvero!');
+      const [lat, lng] = b.dataset.go.split(',').map(Number);
+      $('#worldmap').hidden = true;
+      cancelGather(); target = null;
+      moveTo = { lat, lng }; setDest(moveTo);
+      toast(`In cammino: ${Math.round(dist(S.pos, moveTo))} m`);
+    } else if (b.dataset.delpin) {
+      S.pins.splice(+b.dataset.delpin, 1);
+      wmap.closePopup();
+      drawWorldMap();
+    }
+  }
+
+  // ---------- Tutorial ----------
+  function tutorialTick() {
+    const box = $('#tut'), arrow = $('#tutArrow');
+    if (S.tut >= TUTORIAL.length) { box.hidden = true; arrow.hidden = true; return; }
+    const st = TUTORIAL[S.tut];
+    if (st.done(S.c, S)) {
+      S.tut++;
+      addXp('vita', 3);
+      SFX.play('quest'); HAPTIC.buzz(30);
+      if (S.tut >= TUTORIAL.length) { toast('🎉 Tutorial completato! Ora segui le missioni 📜', 'quest'); return; }
+      toast('✅ Fatto!', 'quest');
+      return tutorialTick();
+    }
+    box.hidden = false;
+    $('#tutText').textContent = `${S.tut + 1}/${TUTORIAL.length} · ${st.t}`;
+    // freccia verso la cosa da cercare
+    let best = null, bd = 400;
+    if (st.find) {
+      for (const e of ents.values()) {
+        if (e.kind !== 'node' || isGone(e)) continue;
+        const ok = st.find === 'acqua' ? NODES[e.type].water : st.find === 'albero' ? (e.type === 'albero' || e.type === 'pino') : e.type === st.find;
+        if (!ok) continue;
+        const d = dist(e, S.pos);
+        if (d < bd) { bd = d; best = e; }
+      }
+    }
+    if (!best || bd < 7) { arrow.hidden = true; return; }
+    const v = vecM(S.pos, best);
+    const a = Math.atan2(-v.y, v.x);
+    arrow.hidden = false;
+    arrow.style.transform = `translate(${Math.cos(a) * 62}px, ${Math.sin(a) * 62}px) rotate(${a}rad)`;
+    arrow.dataset.d = Math.round(bd) + ' m';
+  }
+
   // ---------- Menu ----------
   function openMenu() {
     modal(`<h2>Menu</h2>
@@ -1832,14 +2135,51 @@
       <label class="switch"><input type="checkbox" id="topoToggle" ${S.opt.topo ? 'checked' : ''}> <span>Mappa con rilievi (montagne e colline)</span></label>
       <label class="switch"><input type="checkbox" id="sndToggle" ${S.opt.sound ? 'checked' : ''}> <span>Suoni</span></label>
       <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
-      <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length}</p>
+      <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length} · <b>Versione ${GAME_VERSION} beta</b></p>
       <p class="note">Mappa © OpenStreetMap contributors. Dati reali di parchi, acque e fontanelle da OpenStreetMap.</p>`,
-      [['Riprendi', null, 'primary'], ['☁️ Online', openAccount], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
+      [['Riprendi', null, 'primary'], ['☁️ Online', openAccount], ['🏆 Record', showRecords], ['🆕 Novità', showNews], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
     $('#topoToggle').onchange = ev => { S.opt.topo = ev.target.checked; setBaseLayer(); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
     $('#vibToggle').onchange = ev => { S.opt.vib = HAPTIC.on = ev.target.checked; if (HAPTIC.on) HAPTIC.buzz(40); };
+  }
+  function showNews() {
+    modal(`<h2>Versione ${GAME_VERSION} beta</h2>` +
+      CHANGELOG.slice(0, 3).map(c => `<h3>${c.v} · ${c.t}</h3><ul class="howto">${c.items.map(i => `<li>${i}</li>`).join('')}</ul>`).join('') +
+      `<h3>Verso la versione 1.0</h3><ul class="road">${ROADMAP.map(([i, t]) => `<li><span>${i}</span>${t}</li>`).join('')}</ul>
+      <p class="note">✅ fatto · 🧪 in prova · ⏳ da fare. Finché siamo in beta i salvataggi potrebbero cambiare.</p>`,
+      [['Ok', null, 'primary']]);
+  }
+  function showRecords() {
+    const km = (S.c.walked / 1000).toFixed(1);
+    const row = (i, t, v) => `<div class="rec"><span>${i}</span><b>${t}</b><em>${v}</em></div>`;
+    modal(`<h2>🏆 I tuoi record</h2>
+      ${row('📅', 'Giorni sopravvissuti', Math.max(S.rec.bestDay || 1, S.day))}
+      ${row('⭐', 'Livello totale abilità', totalLevel())}
+      ${row('🐺', 'Assedi superati', S.c.sieges)}
+      ${row('⚔️', 'Animali abbattuti', S.stats.kills)}
+      ${row('🥾', 'Km percorsi', km)}
+      ${row('🔎', 'Luoghi scoperti', S.found.length)}
+      ${row('📜', 'Missioni completate', `${S.q.done.length}/${QUESTS.length}`)}
+      <h3>🌍 Classifica online</h3><div id="board"><p class="note">${ONLINE.ready ? 'Carico…' : 'Disponibile quando il gioco online è attivo.'}</p></div>`,
+      [['Ok', null, 'primary']]);
+    if (!ONLINE.ready) return;
+    ONLINE.topScores().then(list => {
+      const b = $('#board');
+      if (!b) return;
+      b.innerHTML = list.length ? '<ol class="board">' + list.map(r => `<li class="${ONLINE.user && r.user_id === ONLINE.user.id ? 'me' : ''}"><b>${esc(r.nickname)}</b><span>📅 ${r.best_day} · ⭐ ${r.level} · 🐺 ${r.sieges}</span></li>`).join('') + '</ol>'
+        : '<p class="note">Ancora nessuno in classifica: gioca online per entrarci!</p>';
+    }).catch(() => { const b = $('#board'); if (b) b.innerHTML = '<p class="note">Classifica non disponibile.</p>'; });
+  }
+  // finestra con una casella di testo
+  function askText(title, text, value, cb) {
+    const box = $('#modal .box');
+    box.innerHTML = `<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}<label class="field"><input id="askIn" type="text" maxlength="24" value="${esc(value || '')}"></label>
+      <div class="btns"><button id="askNo">Annulla</button><button id="askOk" class="primary">Ok</button></div>`;
+    $('#modal').hidden = false;
+    $('#askNo').onclick = () => { $('#modal').hidden = true; };
+    $('#askOk').onclick = () => { const v = $('#askIn').value.trim(); $('#modal').hidden = true; cb(v); };
   }
   function showGuide() {
     modal(`<h2>Guida</h2>
@@ -1853,6 +2193,11 @@
         <li><b>Assedi:</b> ogni 7 notti arriva un branco che non teme il fuoco. Difenditi con muri 🪵🧱 e trappole 🪤.</li>
         <li><b>Equipaggiamento:</b> nella scheda Addosso scegli arma, vestiti, zaino e accessori: si vedono sul personaggio.</li>
         <li><b>Abilità:</b> tutto quello che fai ti dà esperienza. A ogni livello ottieni un punto per sbloccare un talento.</li>
+        <li><b>Stagioni:</b> sono quelle vere. In inverno ci sono meno bacche, in estate più sete, in primavera tutto ricresce prima.</li>
+        <li><b>Mappa 🗺️:</b> vedi i luoghi scoperti e metti segnaposto. Tocca un segnaposto e premi "Vai qui".</li>
+        <li><b>Cane 🐕:</b> se trovi un cane randagio, dagli della carne: ti seguirà e attaccherà i lupi.</li>
+        <li><b>Mercante 🧑‍🌾:</b> ogni 3 giorni, dalle 9 alle 18, passa dal tuo campo per fare scambi.</li>
+        <li><b>Mare:</b> con zattera o barca a vela ⛵ raggiungi i relitti ⚓ pieni di tesori.</li>
         <li><b>Terreno:</b> nei boschi e sulla sabbia vai più piano, sulle strade più veloce, in salita fai fatica. In acqua nuoti (stancante!) o navighi con la zattera 🛶. I lupi non nuotano.</li>
       </ul>`, [['Ok', null, 'primary']]);
   }
@@ -1952,6 +2297,7 @@
       ONLINE.syncStructs(S.structs).catch(() => {});
     }
     if (S.pts) $('#bar').classList.add('pts');
+    updateSeason();
     resume();
     if (isNew) {
       modal(`<h2>Sopravvivi</h2>
@@ -1963,6 +2309,9 @@
           <li>Segui le missioni 📜 in alto.</li>
         </ul>
         <p class="note">Altri consigli nella guida del menu ☰.</p>`, [['Inizia', null, 'primary']]);
+    } else if (S.seenVer !== GAME_VERSION) {
+      S.seenVer = GAME_VERSION;
+      showNews();
     }
   }
 
@@ -2009,6 +2358,10 @@
     $('#quest').onclick = () => openSheet('quest');
     $('#clock').onclick = () => running && weatherInfo();
     $('#menuBtn').onclick = () => running && openMenu();
+    $('#mapBtn').onclick = () => running && openWorldMap();
+    $('#worldmap').addEventListener('click', onWorldMapClick);
+    $('#tutSkip').onclick = () => { S.tut = TUTORIAL.length; $('#tut').hidden = true; $('#tutArrow').hidden = true; toast('Tutorial saltato: segui le missioni 📜'); };
+    $('.beta').textContent = `Beta ${GAME_VERSION} · senza account la partita resta su questo dispositivo`;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { save(); running = false; if (ONLINE.user && S) ONLINE.pushSave(S).catch(() => {}); }
       else if (S && S.hp > 0) resume();
@@ -2024,6 +2377,6 @@
   boot();
 
   // per i test
-  window.__shg = { others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

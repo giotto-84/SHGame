@@ -188,9 +188,21 @@ const ONLINE = (() => {
     return out.map(g => ({ from: names[g.from_id] || '?', items: g.items }));
   }
 
+  // ---- classifica ----
+  async function pushScore(sc) {
+    if (!user) return;
+    await sb.from('scores').upsert({ user_id: user.id, nickname: nick, ...sc, updated_at: new Date().toISOString() });
+  }
+  async function topScores() {
+    if (!sb) return [];
+    const { data, error } = await sb.from('scores').select('user_id,nickname,best_day,level,sieges,kills').order('best_day', { ascending: false }).order('level', { ascending: false }).limit(20);
+    if (error) throw error;
+    return data || [];
+  }
+
   return {
     init, configured, signUp, signIn, signOut, fetchSave, pushSave, autoSave, updatePos, leaveArea,
-    shareStruct, unshareStruct, syncStructs, areaStructs, sendGift, claimGifts,
+    shareStruct, unshareStruct, syncStructs, areaStructs, sendGift, claimGifts, pushScore, topScores,
     get ready() { return !!sb; }, get user() { return user; }, get nick() { return nick; },
   };
 })();

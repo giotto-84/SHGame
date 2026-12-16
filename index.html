@@ -21,11 +21,13 @@
 <body>
 <div id="map"></div>
 <div id="weather"></div>
+<div id="fx"><i>🍃</i><i>🍂</i><i>🍃</i><i>🍁</i><i>🍃</i><i>🍂</i></div>
 <div id="night"></div>
 <div id="bolt"></div>
 <div id="hurt"></div>
 <div id="fade"></div>
 <div id="player"><span>🧍</span></div>
+<div id="tutArrow" hidden></div>
 <div id="floats"></div>
 
 <header id="hud">
@@ -38,10 +40,11 @@
   <div class="side">
     <button id="clock"></button>
     <div id="terrain" hidden></div>
-    <button id="menuBtn" aria-label="Menu">☰</button>
+    <div class="btnrow"><button id="mapBtn" aria-label="Mappa del mondo">🗺️</button><button id="menuBtn" aria-label="Menu">☰</button></div>
     <span id="onlineCount"></span>
   </div>
   <button id="quest" hidden></button>
+  <div id="tut" hidden><span id="tutText"></span><button id="tutSkip">Salta</button></div>
   <div id="netinfo" hidden>Carico la mappa reale…</div>
 </header>
 
@@ -74,6 +77,8 @@
   </div>
   <div class="body"></div>
 </section>
+
+<div id="worldmap" hidden><div id="wm"></div><div class="wmbar"><span id="wmInfo"></span><button class="close" aria-label="Chiudi">✕</button></div></div>
 
 <div id="modal" hidden><div class="box"></div></div>
 

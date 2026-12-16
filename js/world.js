@@ -69,6 +69,7 @@ function genCell(cx, cy) {
   else if (a < 0.11) out.push(animalAt(`c${cx}_${cy}_a`, 'cinghiale', cx, cy, r));
   else if (a < 0.135) out.push(animalAt(`c${cx}_${cy}_a`, 'cervo', cx, cy, r));
   else if (a < 0.16) out.push(animalAt(`c${cx}_${cy}_a`, 'gallina', cx, cy, r));
+  else if (a < 0.168) out.push(animalAt(`c${cx}_${cy}_a`, 'cane', cx, cy, r));
   // raramente una pozza d'acqua anche dove la mappa non ne ha
   if (r() < 0.035) {
     out.push({ id: `c${cx}_${cy}_w`, kind: 'node', type: 'sorgente',

@@ -1,4 +1,6 @@
-# SHGame — sopravvivenza sulla mappa reale (beta)
+# SHGame — sopravvivenza sulla mappa reale (beta 0.9.0)
+
+Novità e piano verso la 1.0: vedi [CHANGELOG.md](CHANGELOG.md).
 
 Gioco survival in italiano che si gioca sulla vera mappa del mondo (OpenStreetMap).
 Funziona dal browser del telefono e si può installare sulla schermata Home.

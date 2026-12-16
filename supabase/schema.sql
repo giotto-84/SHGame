@@ -69,3 +69,22 @@ drop policy if exists "manda regali" on public.gifts;
 create policy "manda regali" on public.gifts for insert with check (auth.uid() = from_id and to_id <> from_id);
 drop policy if exists "ritira i tuoi regali" on public.gifts;
 create policy "ritira i tuoi regali" on public.gifts for update using (auth.uid() = to_id) with check (auth.uid() = to_id);
+
+-- Classifica (aggiunta nella versione 0.9.0: si può rieseguire tutto il file)
+create table if not exists public.scores (
+  user_id uuid primary key references auth.users (id) on delete cascade default auth.uid(),
+  nickname text not null,
+  best_day int not null default 1,
+  level int not null default 8,
+  sieges int not null default 0,
+  kills int not null default 0,
+  updated_at timestamptz not null default now()
+);
+create index if not exists scores_rank on public.scores (best_day desc, level desc);
+alter table public.scores enable row level security;
+drop policy if exists "classifica visibile" on public.scores;
+create policy "classifica visibile" on public.scores for select using (true);
+drop policy if exists "il tuo punteggio" on public.scores;
+create policy "il tuo punteggio" on public.scores for insert with check (auth.uid() = user_id);
+drop policy if exists "aggiorna il tuo punteggio" on public.scores;
+create policy "aggiorna il tuo punteggio" on public.scores for update using (auth.uid() = user_id) with check (auth.uid() = user_id);

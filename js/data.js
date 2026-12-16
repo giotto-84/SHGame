@@ -42,6 +42,8 @@ const ITEMS = {
   amuleto:      { name: 'Amuleto di zanne', icon: '📿', tool: true, slot: 'accessorio', dmgMul: 1.15 },
   zanna:        { name: 'Zanna',            icon: '🦷' },
   zattera:      { name: 'Zattera',          icon: '🛶', tool: true },
+  barca:        { name: 'Barca a vela',     icon: '⛵', tool: true },
+  perla:        { name: 'Perla',            icon: '🦪' },
 };
 
 // Posti dell'equipaggiamento
@@ -153,6 +155,11 @@ const NODES = {
     },
   },
   fontanella: { name: 'Fontanella', icon: '⛲', infinite: true, water: true },
+  // solo in mare e nei laghi: si raggiunge nuotando o in barca
+  relitto: {
+    name: 'Relitto', icon: '⚓', cls: 'poi', respawn: 1200, explore: true,
+    gather() { return { items: rollLoot([['lingotto', 2, 0.6], ['corda', 2, 0.6], ['perla', 1, 0.4], ['pesce', 2, 0.5], ['pelle', 2, 0.3]]), time: 2.5 }; },
+  },
 };
 
 const ANIMALS = {
@@ -162,6 +169,7 @@ const ANIMALS = {
   capobranco: { name: 'Capobranco', icon: '🐺', cls: 'alpha', hp: 110, speed: 5.6, dmg: 14, drops: { carne: 4, pelle: 5, zanna: 3 }, hostile: true },
   cervo: { name: 'Cervo', icon: '🦌', hp: 25, speed: 6.5, dmg: 0, drops: { carne: 3, pelle: 2 }, shy: true, shyRange: 18, respawn: 360 },
   orso: { name: 'Orso', icon: '🐻', hp: 130, speed: 5.2, dmg: 16, drops: { carne: 6, pelle: 4, zanna: 2 }, territorial: 12, respawn: 900 },
+  cane: { name: 'Cane randagio', icon: '🐕', hp: 30, speed: 5, dmg: 0, drops: {}, tame: true, respawn: 1800 },
   gallina: { name: 'Gallina', icon: '🐔', hp: 4, speed: 3.2, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, catchable: true, respawn: 300 },
 };
 
@@ -181,6 +189,7 @@ const RECIPES = [
   { id: 'giubba', out: { giubba: 1 }, in: { pelle: 6, corda: 2 }, once: true },
   { id: 'amuleto', out: { amuleto: 1 }, in: { zanna: 3, corda: 1 }, once: true },
   { id: 'zattera', out: { zattera: 1 }, in: { legno: 20, corda: 4 }, once: true },
+  { id: 'barca', out: { barca: 1 }, in: { legno: 30, corda: 6, lingotto: 2, pelle: 4 }, needs: 'banco', once: true },
   { id: 'zainoPelle', out: { zainoPelle: 1 }, in: { pelle: 4, corda: 2 }, once: true },
   { id: 'canna', out: { canna: 1 }, in: { legno: 3, corda: 2, fibra: 2 }, once: true },
   { id: 'carneCotta', out: { carneCotta: 1 }, in: { carne: 1 }, needs: 'falo' },
@@ -198,6 +207,7 @@ const RECIPES = [
 ];
 
 const STRUCTS = {
+  mercante: { name: 'Mercante viaggiatore', icon: '🧑‍🌾', npc: true, cost: {}, desc: '' },
   falo:    { name: 'Falò', icon: '🔥', cost: { legno: 5, pietra: 3 }, desc: 'Cucina il cibo, fa luce e tiene lontani i lupi.' },
   banco:   { name: 'Banco da lavoro', icon: '🛠️', cost: { legno: 10, pietra: 4 }, desc: 'Serve per gli attrezzi di ferro.' },
   fornace: { name: 'Fornace', icon: '♨️', cost: { pietra: 15, legno: 4 }, desc: 'Fonde il ferro grezzo in lingotti.' },
@@ -350,7 +360,7 @@ const PERKS = [
 // quale abilità migliora raccogliendo cosa
 const GATHER_SKILL = {
   albero: 'legno', pino: 'legno', roccia: 'scavo', ferro: 'scavo', rottami: 'scavo',
-  erba: 'raccolta', cespuglio: 'raccolta', rovine: 'vita', magazzino: 'vita', farmacia: 'vita',
+  erba: 'raccolta', cespuglio: 'raccolta', rovine: 'vita', relitto: 'vita', magazzino: 'vita', farmacia: 'vita',
 };
 
 // Terreno: effetti sul movimento
@@ -365,3 +375,78 @@ const TERRAINS = {
   ghiaccio:{ name: 'Ghiacciaio', icon: '🧊', speed: 0.7, cold: true },
   campi:   { name: 'Campi', icon: '🌱', speed: 0.95 },
 };
+
+// ---------------------------------------------------------------------
+// Versione del gioco e novità
+const GAME_VERSION = '0.9.0';
+const CHANGELOG = [
+  { v: '0.9.0', t: 'Mondo vivo', items: [
+    'Mappa del mondo 🗺️ con luoghi scoperti e segnaposto',
+    'Stagioni reali: inverno, primavera, estate, autunno',
+    'Cane randagio da addomesticare: ti difende dai lupi',
+    'Barca a vela ⛵ e relitti ⚓ in mare con perle e lingotti',
+    'Mercante viaggiatore al tuo campo ogni 3 giorni',
+    'Record personali e classifica online',
+    'Impronte sulla sabbia e sulla neve, onde, foglie che cadono',
+    'Tutorial guidato con freccia per chi inizia',
+    'Numero di versione e pagina delle novità',
+  ] },
+  { v: '0.8.0', t: 'Personaggio', items: ['Scheda Addosso con vestiti, armi e accessori visibili', 'Esperienza, abilità e talenti', 'Terreno reale: acqua, boschi, pendenze; nuoto e zattera', 'Giorno di 20 minuti'] },
+  { v: '0.7.0', t: 'Online', items: ['Account, salvataggio nel cloud, altri giocatori e regali'] },
+  { v: '0.6.0', t: 'Grafica', items: ['Disegni per risorse, animali e strutture'] },
+  { v: '0.5.0', t: 'Difese', items: ['Muri, trappole e assedi ogni 7 notti'] },
+  { v: '0.4.0', t: 'Natura', items: ['Caccia, pesca, galline e attrezzi che si consumano'] },
+  { v: '0.3.0', t: 'Mondo reale', items: ['Luoghi veri da OpenStreetMap e meteo reale'] },
+  { v: '0.2.0', t: 'Basi', items: ['Zaino a spazi, casse, missioni, suoni'] },
+  { v: '0.1.0', t: 'Prima beta', items: ['Mappa reale, raccolta, crafting, costruzioni, notte e lupi'] },
+];
+// cosa manca per passare dalla beta alla versione 1.0
+const ROADMAP = [
+  ['✅', 'Gioco base completo: sopravvivenza, crafting, costruzioni'],
+  ['✅', 'Contenuti: animali, stagioni, terreno, equipaggiamento, abilità'],
+  ['🧪', 'Prove di gioco su telefoni diversi e correzione bug (adesso)'],
+  ['🧪', 'Bilanciamento: difficoltà, quantità di risorse, durata'],
+  ['⏳', 'Online attivo per tutti (server configurato)'],
+  ['⏳', 'Villaggio condiviso e scambi tra giocatori'],
+  ['⏳', 'Versione 1.0: niente più azzeramenti dei salvataggi'],
+];
+
+// Stagioni: quelle vere, in base alla data e all'emisfero
+const SEASONS = {
+  primavera: { name: 'Primavera', icon: '🌸', note: 'le risorse ricrescono più in fretta' },
+  estate: { name: 'Estate', icon: '☀️', note: 'più bacche, ma hai più sete' },
+  autunno: { name: 'Autunno', icon: '🍂', note: 'i cespugli sono carichi di bacche' },
+  inverno: { name: 'Inverno', icon: '❄️', note: 'poche bacche, l\'orto cresce lento e hai più fame' },
+};
+function seasonOf(date, lat) {
+  let m = date.getMonth();                      // 0 = gennaio
+  if (lat < 0) m = (m + 6) % 12;
+  return m < 2 || m === 11 ? 'inverno' : m < 5 ? 'primavera' : m < 8 ? 'estate' : 'autunno';
+}
+
+// Mercante: offre 4 scambi al giorno, scelti tra questi
+const TRADES = [
+  { give: { pelle: 5 }, get: { lingotto: 1 } },
+  { give: { perla: 1 }, get: { lingotto: 3 } },
+  { give: { bacche: 12 }, get: { benda: 1 } },
+  { give: { legno: 30 }, get: { corda: 4 } },
+  { give: { zanna: 2 }, get: { pelle: 3 } },
+  { give: { pesce: 6 }, get: { stufato: 2 } },
+  { give: { pietra: 25 }, get: { ferroGrezzo: 4 } },
+  { give: { uovo: 6 }, get: { acqua: 5 } },
+  { give: { perla: 2 }, get: { benda: 4 } },
+  { give: { lingotto: 2 }, get: { carneCotta: 5 } },
+];
+const MERCHANT_EVERY = 3;
+
+// Tutorial guidato: si completa facendo le cose
+const TUTORIAL = [
+  { t: 'Muoviti: trascina la levetta in basso o tocca la mappa', done: (c, S) => (c.walked || 0) >= 15 },
+  { t: 'Raccogli l\'erba alta 🌿 (tocca il pulsante arancione)', find: 'erba', done: c => (c.gather.fibra || 0) >= 3 },
+  { t: 'Taglia un albero 🌳 per il legno', find: 'albero', done: c => (c.gather.legno || 0) >= 2 },
+  { t: 'Raccogli una pietra 🪨', find: 'roccia', done: c => (c.gather.pietra || 0) >= 1 },
+  { t: 'Apri Crea 🔨 e fai una corda', done: c => (c.craft.corda || 0) >= 1 },
+  { t: 'Crea un\'ascia di pietra 🪓 (servono ancora legno e pietra)', done: (c, S) => own(S, 'ascia') },
+  { t: 'Bevi a una fonte 💧 o a una fontanella ⛲', find: 'acqua', done: c => c.drinks >= 1 },
+  { t: 'Costruisci un falò 🔥 dalla scheda Costruisci, prima di notte', done: c => (c.build.falo || 0) >= 1 },
+];

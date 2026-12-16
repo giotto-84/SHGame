@@ -426,3 +426,72 @@ body:not(.online) #onlineCount { display: none; }
 .perk.own b { color: var(--forest); }
 .perk button { min-height: 34px; font-size: 13px; background: #e8a33a; }
 .topo { filter: saturate(.85) brightness(1.02); }
+
+/* ---- 0.9: mappa del mondo, tutorial, effetti, stagioni ---- */
+#mapBtn { width: 44px; padding: 0; font-size: 20px; background: var(--panel); color: var(--ink); box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+#worldmap { position: fixed; inset: 0; z-index: 700; background: var(--sand); display: flex; flex-direction: column; }
+#worldmap[hidden] { display: none; }
+#wm { flex: 1; }
+.wmbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px calc(8px + var(--safe-b)); background: var(--sand); }
+.wmbar span { flex: 1; font-size: 13px; font-weight: 700; color: var(--ink); }
+.wmbar .close { width: 48px; font-size: 18px; }
+.wm-ic span { display: grid; place-items: center; width: 30px; height: 30px; font-size: 18px; background: #fff; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.wm-ic.small span { width: 24px; height: 24px; font-size: 14px; margin: 3px; }
+.wm-ic.pin span { background: #ffe3dc; }
+.wm-ic.me span { background: #e74c3c; width: 18px; height: 18px; margin: 6px; border: 3px solid #fff; animation: blink 1.4s infinite; }
+#worldmap .leaflet-popup-content button { min-height: 36px; font-size: 14px; margin-top: 6px; }
+
+.btnrow { display: flex; gap: 6px; }
+#tut {
+  flex-basis: 100%; max-width: 480px;
+  display: flex; align-items: center; gap: 8px; background: #fff4c8; color: var(--ink); border-radius: 14px;
+  padding: 6px 6px 6px 12px; font-size: 14px; font-weight: 700; box-shadow: 0 2px 12px rgba(0,0,0,.25); border: 2px solid #e8c547;
+}
+#tut[hidden] { display: none; }
+#tut span { flex: 1; }
+#tut button { min-height: 34px; font-size: 12px; background: transparent; color: #6b5a1d; padding: 0 8px; }
+#tutArrow { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 455; pointer-events: none; }
+#tutArrow[hidden] { display: none; }
+#tutArrow::before {
+  content: '➤'; position: absolute; left: -14px; top: -16px; font-size: 28px; color: #e8a33a;
+  text-shadow: 0 0 4px #fff, 0 2px 4px rgba(0,0,0,.4); animation: nudge .7s infinite alternate;
+}
+@keyframes nudge { to { transform: translateX(6px); } }
+
+/* impronte, onde e foglie */
+.foot i { display: block; width: 7px; height: 11px; border-radius: 50%; background: rgba(90,70,40,.35); animation: fadeOut 9s forwards; }
+.ripple i { display: block; width: 20px; height: 8px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; animation: ripple 1.6s ease-out forwards; }
+@keyframes ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.6); opacity: 0; } }
+@keyframes fadeOut { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+#fx { position: fixed; inset: 0; pointer-events: none; z-index: 398; overflow: hidden; display: none; }
+body.leaves.playing #fx { display: block; }
+#fx i { position: absolute; top: -30px; font-style: normal; font-size: 18px; opacity: .85; animation: leaf 9s linear infinite; }
+#fx i:nth-child(1) { left: 10%; animation-delay: 0s; }
+#fx i:nth-child(2) { left: 30%; animation-delay: 3s; animation-duration: 11s; }
+#fx i:nth-child(3) { left: 55%; animation-delay: 6s; }
+#fx i:nth-child(4) { left: 75%; animation-delay: 1.5s; animation-duration: 12s; }
+#fx i:nth-child(5) { left: 90%; animation-delay: 4.5s; }
+#fx i:nth-child(6) { left: 42%; animation-delay: 8s; animation-duration: 10s; }
+@keyframes leaf {
+  0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(30px, 25vh) rotate(90deg); }
+  50% { transform: translate(-20px, 50vh) rotate(180deg); } 75% { transform: translate(25px, 75vh) rotate(270deg); }
+  100% { transform: translate(0, 110vh) rotate(360deg); }
+}
+/* stagioni: colori di alberi e mappa */
+body[data-season=autunno] .t-albero svg { filter: sepia(.7) saturate(1.7) hue-rotate(-12deg); }
+body[data-season=inverno] .t-albero svg, body[data-season=inverno] .t-erba svg { filter: saturate(.35) brightness(1.18); }
+body[data-season=inverno] .leaflet-tile-pane { filter: saturate(.6) brightness(1.06); }
+body:not([data-season=autunno]) #fx i:nth-child(2n) { display: none; }
+
+/* cane, mercante, record */
+.pet { transition: none; }
+.pet span svg { width: 40px; height: 40px; }
+.pet.flip span { transform: scaleX(-1); }
+.pet.run span svg { animation: bob .25s infinite alternate; }
+.row.trade .give { font-size: 14px; } .row.trade .give small { color: #6b7a6f; }
+.row.trade .get { font-weight: 800; color: var(--forest); margin-top: 4px; }
+.rec { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
+.rec span { font-size: 20px; } .rec b { flex: 1; font-size: 14px; } .rec em { font-style: normal; font-weight: 800; font-size: 16px; }
+.board { padding-left: 22px; margin: 0; } .board li { padding: 4px 0; font-size: 14px; } .board li span { display: block; font-size: 12px; color: #6b7a6f; }
+.board li.me b { color: var(--fire); }
+.road { list-style: none; padding: 0; margin: 0; } .road li { display: flex; gap: 8px; padding: 3px 0; font-size: 14px; }

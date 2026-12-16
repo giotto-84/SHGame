@@ -145,6 +145,23 @@ const ART = (() => {
     zanna: `<path d="M22 10c14 6 20 24 14 44-4-14-12-28-14-44z" fill="#f3ead8" ${O}/>`,
     zattera: `<g fill="#a06a3c" ${O}><rect x="6" y="24" width="52" height="8" rx="4"/><rect x="6" y="34" width="52" height="8" rx="4"/><rect x="6" y="44" width="52" height="8" rx="4"/></g><path d="M16 22v32M48 22v32" stroke="#c9b15a" stroke-width="3"/>`,
   });
+  Object.assign(A, {
+    cane: `${sh(16)}<path d="M50 36c5-3 8-8 8-12" fill="none" stroke="#243320" stroke-width="5" stroke-linecap="round"/><path d="M50 36c5-3 8-8 8-12" fill="none" stroke="#c8894a" stroke-width="2.5" stroke-linecap="round"/>
+      <ellipse cx="38" cy="40" rx="14" ry="8" fill="#c8894a" ${O}/><path d="M26 34 13 38l2 7 12-1z" fill="#d79a5c" ${O}/>
+      <path d="M20 33c-2-4 0-8 3-8l2 8z" fill="#8a5a35" ${O}/><circle cx="18" cy="37" r="1.7" fill="#243320"/><circle cx="13" cy="40" r="1.6" fill="#243320"/>
+      <path d="M28 47v9M33 48v8M43 48v8M48 46v9" ${O}/><path d="M27 41c3 2 6 2 8 0" stroke="#c0392b" stroke-width="2.5" fill="none"/>`,
+    mercante: `${sh(22)}<rect x="30" y="30" width="28" height="18" rx="3" fill="#a06a3c" ${O}/><path d="M28 30c4-10 28-10 32 0z" fill="#e8d8b0" ${O}/>
+      <circle cx="36" cy="52" r="5" fill="#6b4527" ${O}/><circle cx="52" cy="52" r="5" fill="#6b4527" ${O}/>
+      <rect x="12" y="30" width="12" height="20" rx="5" fill="#2f6f8f" ${O}/><circle cx="18" cy="22" r="7" fill="#f0c9a0" ${O}/>
+      <path d="M8 21c0-3 20-3 20 0l-3-6H11z" fill="#c0392b" ${O}/><path d="M14 50v7M21 50v7" ${O}/><circle cx="44" cy="38" r="3" fill="#ffd34d"/>`,
+    relitto: `<path d="M4 46c6-4 10-4 16 0s10 4 16 0 10-4 16 0 8 3 8 3v8H4z" fill="#4aa3df" opacity=".7"/>
+      <path d="M10 42l6 10h32l8-14-14 4z" fill="#6b4527" ${O}/><path d="M30 42V14M30 16l14 8-14 4" fill="#e8d8b0" ${O}/>
+      <path d="M16 46h34" stroke="#8a5a35" stroke-width="2"/>`,
+  });
+  Object.assign(I, {
+    perla: `<path d="M8 40c0-16 12-26 24-26s24 10 24 26c-8 6-40 6-48 0z" fill="#d6c3a5" ${O}/><circle cx="32" cy="34" r="8" fill="#f8f4ff" ${O}/><circle cx="29" cy="31" r="2.5" fill="#fff"/>`,
+    barca: `<path d="M6 42h52l-8 12H14z" fill="#8a5a35" ${O}/><path d="M32 8v34" stroke="#5a3a24" stroke-width="3"/><path d="M34 10l18 26H34z" fill="#f3ead8" ${O}/><path d="M30 14 16 36h14z" fill="#e8d8b0" ${O}/>`,
+  });
   for (const k in I) A['i_' + k] = I[k];
   return A;
 })();
@@ -160,7 +177,9 @@ function playerArt(eq = {}, opts = {}) {
   if (opts.swim && opts.raft) {
     // in piedi sulla zattera, sull'acqua
     g += '<path d="M2 58c5-3 9-3 14 0s9 3 14 0 9-3 14 0 9 3 14 0 4-2 4-2v6H2z" fill="#4aa3df" opacity=".85"/>';
-    g += `<g fill="#a06a3c" ${O}><rect x="10" y="53" width="44" height="5" rx="2.5"/><rect x="12" y="57" width="40" height="4" rx="2"/></g>`;
+    if (opts.raft === 'barca') g += `<path d="M14 4v50" stroke="#5a3a24" stroke-width="2.5"/><path d="M15 6c10 10 10 30 0 42z" fill="#f3ead8" ${O}/>` +
+      `<path d="M4 52h56l-7 9H11z" fill="#8a5a35" ${O}/><path d="M8 55h48" stroke="#c99a62" stroke-width="1.5"/>`;
+    else g += `<g fill="#a06a3c" ${O}><rect x="10" y="53" width="44" height="5" rx="2.5"/><rect x="12" y="57" width="40" height="4" rx="2"/></g>`;
     opts = { ...opts, swim: false, onRaft: true };
   } else if (!opts.swim) g += '<ellipse cx="32" cy="60" rx="12" ry="3" fill="#000" opacity=".2"/>';
   // dietro il corpo: mantello e zaino

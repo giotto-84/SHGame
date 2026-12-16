@@ -1,0 +1,61 @@
+# Novità di SHGame
+
+Versione attuale: **0.9.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+
+## Verso la versione 1.0
+
+- ✅ Gioco base completo: sopravvivenza, crafting, costruzioni
+- ✅ Contenuti: animali, stagioni, terreno, equipaggiamento, abilità
+- 🧪 Prove di gioco su telefoni diversi e correzione bug (adesso)
+- 🧪 Bilanciamento: difficoltà, quantità di risorse, durata
+- ⏳ Online attivo per tutti (server configurato)
+- ⏳ Villaggio condiviso e scambi tra giocatori
+- ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.9.0 · Mondo vivo
+
+- Mappa del mondo 🗺️ con luoghi scoperti e segnaposto
+- Stagioni reali: inverno, primavera, estate, autunno
+- Cane randagio da addomesticare: ti difende dai lupi
+- Barca a vela ⛵ e relitti ⚓ in mare con perle e lingotti
+- Mercante viaggiatore al tuo campo ogni 3 giorni
+- Record personali e classifica online
+- Impronte sulla sabbia e sulla neve, onde, foglie che cadono
+- Tutorial guidato con freccia per chi inizia
+- Numero di versione e pagina delle novità
+
+## 0.8.0 · Personaggio
+
+- Scheda Addosso con vestiti, armi e accessori visibili
+- Esperienza, abilità e talenti
+- Terreno reale: acqua, boschi, pendenze; nuoto e zattera
+- Giorno di 20 minuti
+
+## 0.7.0 · Online
+
+- Account, salvataggio nel cloud, altri giocatori e regali
+
+## 0.6.0 · Grafica
+
+- Disegni per risorse, animali e strutture
+
+## 0.5.0 · Difese
+
+- Muri, trappole e assedi ogni 7 notti
+
+## 0.4.0 · Natura
+
+- Caccia, pesca, galline e attrezzi che si consumano
+
+## 0.3.0 · Mondo reale
+
+- Luoghi veri da OpenStreetMap e meteo reale
+
+## 0.2.0 · Basi
+
+- Zaino a spazi, casse, missioni, suoni
+
+## 0.1.0 · Prima beta
+
+- Mappa reale, raccolta, crafting, costruzioni, notte e lupi
+
