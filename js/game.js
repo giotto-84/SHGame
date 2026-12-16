@@ -22,7 +22,7 @@
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
   let fireT = 0, boltT = 10, fish = null, wasNight = null;
-  let season = 'primavera', petE = null, merchantE = null, footAcc = 0, rippleT = 0, scoreT = 20, wmap = null, wmLayer = null;
+  let season = 'primavera', petE = null, merchantE = null, footAcc = 0, rippleT = 0, scoreT = 20, wmap = null, wmLayer = null, wmGl = null;
   const feet = [];
   let terr = null, rel = null, terrT = 0, swimming = false, sailing = false, drownT = 0, walkAcc = 0, playerKey = '';
   const keys = new Set();
@@ -103,7 +103,8 @@
     s.diary = s.diary || {};
     s.dRew = s.dRew || [];
     s.dye = s.dye || {};
-    if (!s.opt.mapStyle) s.opt.mapStyle = s.opt.topo ? 'rilievi' : 'natura';
+    if (!s.opt.mapStyle) s.opt.mapStyle = s.opt.topo ? 'rilievi' : 'gioco';
+    if (!s.opt.mapV) { s.opt.mapV = 1; if (s.opt.mapStyle === 'natura') s.opt.mapStyle = 'gioco'; }
     for (const st of s.structs) {
       if (STRUCTS[st.type].store && !st.items) st.items = {};
       if (st.type === 'orto' && st.crop === undefined) st.crop = 'bacche';
@@ -2245,6 +2246,10 @@
   function updateSeason() {
     const sn = seasonOf(new Date(), S.pos.lat);
     if (sn !== season && running) toast(`${SEASONS[sn].icon} È arrivata la stagione: ${SEASONS[sn].name}`);
+    if (sn !== season) {
+      if (glLayer) glLayer.getMaplibreMap().setStyle(MAPSTYLE.style(sn), { diff: true });
+      if (wmGl) wmGl.getMaplibreMap().setStyle(MAPSTYLE.style(sn), { diff: true });
+    }
     season = sn;
     document.body.dataset.season = sn;
   }
@@ -2405,7 +2410,8 @@
     $('#worldmap').hidden = false;
     if (!wmap) {
       wmap = L.map('wm', { zoomControl: true, attributionControl: true, minZoom: 3, maxZoom: 18 }).setView([S.pos.lat, S.pos.lng], 15);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(wmap);
+      if (glLayer) wmGl = L.maplibreGL({ style: MAPSTYLE.style(season), className: 'gioco', fadeDuration: 0 }).addTo(wmap);
+      else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(wmap);
       wmap.attributionControl.setPrefix(false);
       wmLayer = L.layerGroup().addTo(wmap);
       wmap.on('click', ev => {
@@ -2704,25 +2710,60 @@
     playerEl = $('#player');
     refreshPlayer(true);
   }
-  let baseLayer = null;
-  function setBaseLayer() {
-    if (baseLayer) baseLayer.remove();
+  // ---- fondo mappa: vettoriale (MapLibre) oppure a immagini ----
+  let baseLayer = null, glLayer = null, glFailed = false, baseToken = 0, glLoading = null;
+  const hasWebGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
+  function loadGL() {
+    if (window.maplibregl && L.maplibreGL) return Promise.resolve();
+    if (glLoading) return glLoading;
+    const add = (tag, attrs) => new Promise((ok, ko) => { const el = document.createElement(tag); Object.assign(el, attrs); el.onload = ok; el.onerror = ko; document.head.appendChild(el); });
+    glLoading = add('link', { rel: 'stylesheet', href: 'vendor/maplibre/maplibre-gl.css' }).catch(() => {})
+      .then(() => add('script', { src: 'vendor/maplibre/maplibre-gl.js' }))
+      .then(() => add('script', { src: 'vendor/maplibre/leaflet-maplibre-gl.js' }));
+    glLoading.catch(() => { glLoading = null; });
+    return glLoading;
+  }
+  const useGL = () => (MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'gioco') === 'gioco' && hasWebGL && !glFailed;
+  function rasterLayer(st) {
     const osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    const st = MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'natura';
     // crossOrigin: le immagini si possono salvare per giocare offline
-    if (st === 'rilievi') baseLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+    if (st === 'rilievi') return L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
       subdomains: 'abc', maxZoom: 19, maxNativeZoom: 17, keepBuffer: 4, className: 'topo',
       attribution: osm + ' · © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
     });
-    else if (st === 'chiara') baseLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    if (st === 'chiara') return L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       subdomains: 'abcd', maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, crossOrigin: 'anonymous', className: 'chiara',
       attribution: osm + ' · © <a href="https://carto.com/attributions">CARTO</a>',
     });
-    else baseLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, crossOrigin: 'anonymous', className: st,
+    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, crossOrigin: 'anonymous', className: st === 'classica' ? 'classica' : 'natura',
       attribution: osm,
     });
-    baseLayer.addTo(map);
+  }
+  function glFallback(why) {
+    if (glFailed) return;
+    glFailed = true;
+    toast(`${why}: uso la mappa a immagini`, 'warn');
+    setBaseLayer();
+  }
+  function setBaseLayer() {
+    if (baseLayer) baseLayer.remove();
+    baseLayer = null; glLayer = null;
+    TERRAIN.useVector(null);
+    const token = ++baseToken;
+    const st = MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'gioco';
+    if (!useGL()) { baseLayer = rasterLayer(st).addTo(map); return; }
+    loadGL().then(() => {
+      if (token !== baseToken) return;
+      const layer = L.maplibreGL({ style: MAPSTYLE.style(season), className: 'gioco', fadeDuration: 0, maxTileCacheSize: 300, padding: 0.15 });
+      baseLayer = glLayer = layer.addTo(map);
+      const gl = layer.getMaplibreMap();
+      let ok = false;
+      TERRAIN.useVector(p => MAPSTYLE.terrainAt(gl, p));
+      gl.once('load', () => { ok = true; });
+      gl.on('error', ev => { console.warn('mappa', ev && ev.error && ev.error.message); if (!ok && token === baseToken) glFallback('La mappa vettoriale non risponde'); });
+      setTimeout(() => { if (!ok && token === baseToken) glFallback('La mappa vettoriale ci mette troppo'); }, 15000);
+    }).catch(() => { if (token === baseToken) glFallback('Non riesco a caricare la mappa vettoriale'); });
   }
 
   function applyUiOpts() {
@@ -2841,6 +2882,6 @@
   boot();
 
   // per i test
-  window.__shg = { spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, get gl() { return glLayer && glLayer.getMaplibreMap(); }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

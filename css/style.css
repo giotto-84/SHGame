@@ -508,7 +508,8 @@ body.leaves.playing #fx { display: block; }
 /* stagioni: colori di alberi e mappa */
 body[data-season=autunno] .t-albero svg { filter: sepia(.7) saturate(1.7) hue-rotate(-12deg); }
 body[data-season=inverno] .t-albero svg, body[data-season=inverno] .t-erba svg { filter: saturate(.35) brightness(1.18); }
-body[data-season=inverno] #map .leaflet-tile-pane { filter: saturate(.75) brightness(1.06); }
+body[data-season=inverno] #map .leaflet-layer { filter: saturate(.75) brightness(1.06); }
+.leaflet-gl-layer canvas { outline: none; }
 body:not([data-season=autunno]) #fx i:nth-child(2n) { display: none; }
 
 /* cane, mercante, record */

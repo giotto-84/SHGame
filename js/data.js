@@ -297,7 +297,8 @@ const SICK_TIME = 240;      // secondi
 const SICK_WATER = 0.06;    // bere da una sorgente selvatica
 // Luce e fondo mappa
 const MAP_STYLES = {
-  natura: { name: 'Natura', note: 'colori morbidi, stile gioco' },
+  gioco: { name: 'Gioco', note: 'mappa vettoriale nitida, colori del gioco' },
+  natura: { name: 'Natura', note: 'immagini OSM con colori morbidi' },
   classica: { name: 'Classica', note: 'la mappa OpenStreetMap originale' },
   chiara: { name: 'Chiara', note: 'pulita e leggera (CARTO Voyager)' },
   rilievi: { name: 'Rilievi', note: 'montagne e colline (OpenTopoMap)' },
@@ -497,8 +498,16 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.10.0';
+const GAME_VERSION = '0.11.0';
 const CHANGELOG = [
+  { v: '0.11.0', t: 'Nuova mappa', items: [
+    'Mappa vettoriale del gioco (MapLibre + OpenFreeMap): nitida a ogni zoom, colori in tema natura, nomi in italiano',
+    'I colori della mappa cambiano con le stagioni (estate più secca, autunno dorato, inverno innevato)',
+    'Il terreno (acqua, bosco, strade, città) si legge dalla mappa stessa: niente più immagini scaricate in più',
+    'Anche la mappa del mondo è vettoriale; offline restano salvate le zone già viste',
+    'Se il telefono non la supporta o la rete non risponde, si passa da soli alla mappa a immagini',
+    'Gli stili a immagini (Natura, Classica, Chiara, Rilievi) restano nel menu',
+  ] },
   { v: '0.10.0', t: 'Fattoria, casa e scoperte', items: [
     'Agricoltura: nell\'orto pianti grano, patate, un melo o bacche; annaffia (anche con la borraccia) e concima col cibo marcio; le stagioni contano',
     'Cucina: pane, zuppa, patate al forno, marmellata, carne secca, formaggio, torta di mele; il cibo fresco va a male (nelle casse dura di più)',

@@ -70,7 +70,11 @@ const TERRAIN = (() => {
     return classify(t.data[i], t.data[i + 1], t.data[i + 2]);
   }
   // tipo di terreno in un punto (voto tra 5 pixel vicini per ignorare scritte e icone)
+  // con la mappa vettoriale il terreno si legge direttamente dalle sue forme
+  let vector = null;
+  function useVector(fn) { vector = fn; }
   function at(p) {
+    if (vector) { const t = vector(p); return t === undefined ? null : t; }
     const votes = {};
     let any = false;
     for (const [dx, dy] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
@@ -116,5 +120,5 @@ const TERRAIN = (() => {
     last = { alt: a, slope: { x: (e - a) / 40, y: (n - a) / 40 } };
     return last;
   }
-  return { at, isWater, relief, classify, _tiles: tiles };
+  return { at, isWater, relief, classify, useVector, _tiles: tiles };
 })();

@@ -1,4 +1,4 @@
-# SHGame — sopravvivenza sulla mappa reale (beta 0.10.0)
+# SHGame — sopravvivenza sulla mappa reale (beta 0.11.0)
 
 Novità e piano verso la 1.0: vedi [CHANGELOG.md](CHANGELOG.md).
 
@@ -26,8 +26,8 @@ Nei parchi, nei boschi, lungo fiumi e laghi e vicino alle fontanelle reali (dati
 trovi più risorse. Altrove le risorse sono generate in modo casuale, ma sempre uguali nello stesso posto.
 
 ## Tecnica
-- HTML/CSS/JS puro, nessuna build. Mappa con [Leaflet](https://leafletjs.com) (inclusa in `vendor/`).
-- Mappe: tile di OpenStreetMap. Dati reali: Overpass API (in cache sul dispositivo).
+- HTML/CSS/JS puro, nessuna build. Mappa con [Leaflet](https://leafletjs.com) e [MapLibre GL](https://maplibre.org) (inclusi in `vendor/`).
+- Mappe: vettoriale con [OpenFreeMap](https://openfreemap.org) (stile del gioco in `js/mapstyle.js`); in alternativa tile di OpenStreetMap, CARTO e OpenTopoMap. Dati reali: Overpass API (in cache sul dispositivo).
 - Salvataggio in `localStorage` sul dispositivo; online opzionale con Supabase (`js/config.js`, `supabase/schema.sql`).
 - Meteo: open-meteo.com. Suoni sintetizzati con Web Audio, grafica in SVG (`js/art.js`).
 - PWA: `manifest.webmanifest` + `sw.js` per installarla e avviarla velocemente.
@@ -42,4 +42,4 @@ Per provarla in locale: `python3 -m http.server` nella cartella e apri `http://l
 - `js/audio.js` — suoni e vibrazione
 - `js/online.js` — account, cloud, altri giocatori, regali
 
-Mappa © OpenStreetMap contributors.
+Mappa © OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles. MapLibre GL (licenza BSD-3).

@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.10.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.11.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,15 @@ Versione attuale: **0.10.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.11.0 · Nuova mappa
+
+- Mappa vettoriale del gioco (MapLibre + OpenFreeMap): nitida a ogni zoom, colori in tema natura, nomi in italiano
+- I colori della mappa cambiano con le stagioni (estate più secca, autunno dorato, inverno innevato)
+- Il terreno (acqua, bosco, strade, città) si legge dalla mappa stessa: niente più immagini scaricate in più
+- Anche la mappa del mondo è vettoriale; offline restano salvate le zone già viste
+- Se il telefono non la supporta o la rete non risponde, si passa da soli alla mappa a immagini
+- Gli stili a immagini (Natura, Classica, Chiara, Rilievi) restano nel menu
 
 ## 0.10.0 · Fattoria, casa e scoperte
 
