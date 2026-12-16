@@ -534,3 +534,17 @@ body:not([data-season=autunno]) #fx i:nth-child(2n) { display: none; }
 body.placing #controls, body.placing #joy { display: none; }
 .ghost { opacity: .75; filter: drop-shadow(0 0 6px #7fd36b); animation: blink 1.2s infinite; cursor: grab; }
 .ghost.bad { filter: drop-shadow(0 0 6px #e74c3c) grayscale(.6); }
+
+/* personalizzazione */
+.who { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.who b { font-size: 16px; }
+.who button { min-height: 36px; font-size: 13px; }
+.lookprev { position: sticky; top: -20px; z-index: 2; box-shadow: 0 6px 10px -8px rgba(0,0,0,.3); display: grid; place-items: center; height: 120px; background: radial-gradient(circle at 50% 60%, #dfeccf, #f6f1e4 70%); border-radius: 16px; margin-bottom: 8px; }
+.lookprev svg { width: 130px; height: 130px; }
+.lookrow { margin: 8px 0; }
+.lookrow small { display: block; font-size: 11px; font-weight: 800; color: #6b7a6f; text-transform: uppercase; margin-bottom: 4px; }
+.lookrow div { display: flex; flex-wrap: wrap; gap: 6px; }
+.lookrow .sw { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2); }
+.lookrow .sw.on { box-shadow: 0 0 0 3px var(--forest); }
+.lookrow .opt { min-height: 34px; padding: 0 10px; font-size: 13px; background: #fff; color: var(--ink); border-radius: 17px; }
+.lookrow .opt.on { background: var(--forest); color: #fff; }

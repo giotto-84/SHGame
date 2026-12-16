@@ -381,8 +381,14 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.9.1';
+const GAME_VERSION = '0.9.2';
 const CHANGELOG = [
+  { v: '0.9.2', t: 'Il tuo personaggio', items: [
+    'Personalizzazione: nome, carnagione, capelli, colore capelli, barba, occhi, maglia, pantaloni',
+    'Si sceglie a inizio partita e si cambia dalla scheda Inventario (✏️ Personalizza)',
+    'La scheda Addosso ora si chiama Inventario',
+    'Gli altri giocatori online vedono il tuo aspetto',
+  ] },
   { v: '0.9.1', t: 'Comodità', items: [
     'Borraccia 🫗: 5 sorsi d\'acqua che non occupano spazio; si riempie alle fonti, si beve toccando la barra blu',
     'Costruzioni: scegli tu dove metterle (tocca la mappa o trascina), muri uno dopo l\'altro',

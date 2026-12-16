@@ -120,7 +120,7 @@ const ONLINE = (() => {
         for (const id in st) {
           if (id === user.id) continue;
           const m = st[id][st[id].length - 1];
-          if (m && typeof m.lat === 'number') list.push({ id, nick: String(m.nick || '?').slice(0, 20), lat: m.lat, lng: m.lng, day: m.day | 0, eq: cleanEq(m.eq) });
+          if (m && typeof m.lat === 'number') list.push({ id, nick: String(m.nick || '?').slice(0, 20), lat: m.lat, lng: m.lng, day: m.day | 0, eq: cleanEq(m.eq), look: cleanLook(m.look) });
         }
         hooks.onOthers && hooks.onOthers(list);
       });

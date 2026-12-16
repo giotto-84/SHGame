@@ -168,11 +168,34 @@ const ART = (() => {
 
 // Personaggio composto a strati: vestiti, zaino, arma e accessori si vedono addosso.
 // Guarda a destra; opts: { swim, raft }
+// Aspetto del personaggio: ogni scelta è un numero (indice nella lista)
+const LOOK = {
+  skin: ['#f6d7b8', '#f0c9a0', '#d9a577', '#b97f52', '#8d5a37', '#5e3b22'],
+  hair: ['Corti', 'Lunghi', 'Coda', 'Ricci', 'Cresta', 'Rasati'],
+  hairC: ['#2b1d14', '#5a3a24', '#a0652e', '#d9b45a', '#e8e0d0', '#b8b8b8', '#c0392b', '#2f6f8f'],
+  beard: ['Niente', 'Baffi', 'Pizzetto', 'Barba'],
+  eyes: ['#243320', '#3b6fa0', '#4f7a4a', '#7a4e2e'],
+  shirt: ['#d9c9a3', '#c0392b', '#2f6f8f', '#4f7a4a', '#e8a33a', '#6b4c8a', '#f3ead8', '#3b3b3b'],
+  pants: ['#4a5866', '#6b4527', '#2f4f3f', '#3b3b3b', '#8a7d6a', '#3b4f7a'],
+};
+const DEFAULT_LOOK = { skin: 1, hair: 0, hairC: 1, beard: 0, eyes: 0, shirt: 0, pants: 0 };
+function cleanLook(l) {
+  const out = { ...DEFAULT_LOOK };
+  if (l && typeof l === 'object') for (const k in LOOK) if (Number.isInteger(l[k]) && l[k] >= 0 && l[k] < LOOK[k].length) out[k] = l[k];
+  return out;
+}
+// scurisce un colore esadecimale
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * f));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
 function playerArt(eq = {}, opts = {}) {
   const O = 'stroke="#243320" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"';
-  const skin = '#f0c9a0';
-  const torso = { giubba: '#8a5a35', armatura: '#b9c0c6', mantello: '#d9c9a3' }[eq.corpo] || '#d9c9a3';
-  const sleeve = { giubba: '#7a4e2e', armatura: '#9aa3ab' }[eq.corpo] || '#cbb98f';
+  const L = cleanLook(opts.look);
+  const skin = LOOK.skin[L.skin], hc = LOOK.hairC[L.hairC], shirt = LOOK.shirt[L.shirt];
+  const torso = { giubba: '#8a5a35', armatura: '#b9c0c6', mantello: shirt }[eq.corpo] || shirt;
+  const sleeve = { giubba: '#7a4e2e', armatura: '#9aa3ab' }[eq.corpo] || shade(shirt, 0.88);
   let g = '';
   if (opts.swim && opts.raft) {
     // in piedi sulla zattera, sull'acqua
@@ -191,7 +214,7 @@ function playerArt(eq = {}, opts = {}) {
     const shoe = eq.piedi === 'stivali' ? `#6b4527` : eq.piedi === 'sandali' ? '#c9a46a' : skin;
     const bootH = eq.piedi === 'stivali' ? 7 : 3;
     for (const [cls, x] of [['leg l', 26], ['leg r', 33]]) {
-      g += `<g class="${cls}"><rect x="${x}" y="43" width="6" height="${opts.onRaft ? 10 : 13}" rx="2" fill="#4a5866" ${O}/>` +
+      g += `<g class="${cls}"><rect x="${x}" y="43" width="6" height="${opts.onRaft ? 10 : 13}" rx="2" fill="${LOOK.pants[L.pants]}" ${O}/>` +
         `<rect x="${x - 1}" y="${56 - bootH - (opts.onRaft ? 3 : 0)}" width="9" height="${bootH + 1}" rx="1.5" fill="${shoe}" ${O}/></g>`;
     }
   }
@@ -204,12 +227,21 @@ function playerArt(eq = {}, opts = {}) {
   if (eq.cintura === 'borraccia') g += `<path d="M26 37c-2 0-3 1-3 3v6c0 1 1 2 2 2h4c1 0 2-1 2-2v-6c0-2-1-3-3-3z" fill="#a8703f" ${O}/><rect x="25.5" y="35" width="3" height="2.5" fill="#5a3a24"/>`;
   if (eq.accessorio === 'amuleto') g += '<path d="M28 25l4 5 4-5" fill="none" stroke="#5a3a24" stroke-width="1.2"/><path d="M31 30l1 4 1-4z" fill="#f3ead8" stroke="#243320" stroke-width="1"/>';
   if (eq.accessorio === 'lanterna') g += `<circle cx="24" cy="47" r="9" fill="#ffd34d" opacity=".3"/><rect x="21" y="43" width="6" height="8" rx="1.5" fill="#3b3b3b" ${O}/><rect x="22.5" y="45" width="3" height="4" fill="#ffd34d"/>`;
+  // capelli dietro la testa (lunghi e coda si vedono anche col cappello)
+  if (L.hair === 1) g += `<path d="M27 10c-5 3-6 12-3 18h7c-2-5-2-11 0-15z" fill="${hc}" ${O}/>`;
+  if (L.hair === 2) g += `<path d="M26 13c-5 1-8 6-7 12 4-2 6-6 7-9z" fill="${hc}" ${O}/><circle cx="26" cy="13" r="2" fill="${shade(hc, 0.7)}"/>`;
   // testa
-  g += `<circle cx="33" cy="16" r="8" fill="${skin}" ${O}/><circle cx="37" cy="15" r="1.3" fill="#243320"/>`;
+  g += `<circle cx="33" cy="16" r="8" fill="${skin}" ${O}/><circle cx="37" cy="15" r="1.4" fill="${LOOK.eyes[L.eyes]}"/>`;
+  if (L.beard === 1) g += `<path d="M35.5 19.6c1.6-1.2 3.8-1.2 5.3 0" stroke="${hc}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  if (L.beard === 2) g += `<path d="M37 21c0 2 1.5 3.5 3 3.2 0-1.5-.3-2.6-1-3.4z" fill="${hc}" stroke="${hc}" stroke-width="1"/>`;
+  if (L.beard === 3) g += `<path d="M28 17c0 6 3 9 7 9s6-3 6-7c-1 1-3 2-5 1-2-1-4-2-6-1z" fill="${hc}" ${O}/>`;
   if (eq.testa === 'cappello') g += `<ellipse cx="33" cy="11" rx="13" ry="3" fill="#e2c46a" ${O}/><path d="M27 11c0-6 3-8 6-8s6 2 6 8z" fill="#d6b453" ${O}/><path d="M27 9.5h12" stroke="#a0522d" stroke-width="2"/>`;
   else if (eq.testa === 'cappuccio') g += `<path d="M24 22c-2-10 2-16 9-16s10 4 10 8c-4-2-8-2-11 1-2 2-3 5-3 8z" fill="#7a5233" ${O}/>`;
   else if (eq.testa === 'elmo') g += `<path d="M24 15c0-7 4-10 9-10s9 3 9 10z" fill="#b9c0c6" ${O}/><path d="M23 15h20" stroke="#7d868e" stroke-width="3"/><path d="M39 15v6" stroke="#7d868e" stroke-width="2.5"/>`;
-  else g += `<path d="M25 15c0-6 4-9 8-9s8 2 8 6c-3-1-6 0-8 1-2 1-5 1-8 2z" fill="#5a3a24" ${O}/>`;
+  else if (L.hair === 3) g += `<g fill="${hc}" ${O}><circle cx="27" cy="12" r="3.6"/><circle cx="31" cy="8.6" r="3.6"/><circle cx="36" cy="8.4" r="3.6"/><circle cx="40" cy="11.5" r="3.2"/><circle cx="25.6" cy="16" r="3"/></g>`;
+  else if (L.hair === 4) g += `<path d="M26 13c1-2 3-3 5-3M26 13l1-1" stroke="${shade(hc, 0.8)}" stroke-width="2" fill="none"/><path d="M28 9c2-6 8-8 12-4-2 0-4 1-5 4z" fill="${hc}" ${O}/>`;
+  else if (L.hair === 5) g += `<path d="M25.5 14c0-5 4-7.5 7.5-7.5s7.5 2 7.5 5c-3-.6-5 .2-7 1-2 .8-5 1-8 1.5z" fill="${hc}" opacity=".55"/>`;
+  else g += `<path d="M25 15c0-6 4-9 8-9s8 2 8 6c-3-1-6 0-8 1-2 1-5 1-8 2z" fill="${hc}" ${O}/>`;
   // braccio con l'arma
   const w = eq.arma;
   let weapon = '';

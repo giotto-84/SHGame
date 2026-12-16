@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.9.1 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.9.2 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,13 @@ Versione attuale: **0.9.1 beta**. Il numero si vede nella schermata iniziale e n
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.9.2 · Il tuo personaggio
+
+- Personalizzazione: nome, carnagione, capelli, colore capelli, barba, occhi, maglia, pantaloni
+- Si sceglie a inizio partita e si cambia dalla scheda Inventario (✏️ Personalizza)
+- La scheda Addosso ora si chiama Inventario
+- Gli altri giocatori online vedono il tuo aspetto
 
 ## 0.9.1 · Comodità
 

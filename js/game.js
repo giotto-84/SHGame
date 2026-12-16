@@ -36,7 +36,7 @@
       inv: {}, time: 0.08, day: 1, structs: [], dep: {}, gps: false, nextId: 1,
       stats: { kills: 0, crafted: 0, built: 0 },
       eq: {}, xp: {}, perks: [], pts: 0,
-      pins: [], found: [], tut: 0, rec: {}, seenVer: GAME_VERSION,
+      pins: [], found: [], tut: 0, rec: {}, seenVer: GAME_VERSION, look: { ...DEFAULT_LOOK }, name: '',
     };
   }
   // aggiunge i campi nuovi ai salvataggi delle versioni precedenti
@@ -64,6 +64,8 @@
     s.c.sailed = s.c.sailed || 0;
     s.c.walked = s.c.walked || 0;
     s.flask = s.flask || 0;
+    s.look = cleanLook(s.look);
+    s.name = s.name || '';
     if (s.inv.borraccia > 0 && !s.eq.cintura) {
       s.eq.cintura = 'borraccia';
       s.inv.borraccia--; if (!s.inv.borraccia) delete s.inv.borraccia;
@@ -216,10 +218,10 @@
     const eq = { ...S.eq };
     if (gather && gather.tool) eq.arma = gather.tool;
     const raft = sailing && (owns('barca') ? 'barca' : true);
-    const key = JSON.stringify(eq) + swimming + raft;
+    const key = JSON.stringify(eq) + JSON.stringify(S.look) + swimming + raft;
     if (key === playerKey && !force) return;
     playerKey = key;
-    playerEl.querySelector('span').innerHTML = playerArt(eq, { swim: swimming, raft });
+    playerEl.querySelector('span').innerHTML = playerArt(eq, { swim: swimming, raft, look: S.look });
   }
   // quanti pezzi di k entrano ancora in inv
   function roomFor(inv, cap, k) {
@@ -1644,8 +1646,8 @@
       };
       const wear = Object.keys(ITEMS).filter(k => S.inv[k] > 0 && ITEMS[k].slot);
       const spd = Math.round((Math.max(0.6, 1 + gear('speed')) * (P('maratoneta') ? 1.1 : 1) - 1) * 100);
-      body.innerHTML = `<div class="doll"><div class="col">${['testa', 'corpo', 'cintura', 'piedi'].map(slotBtn).join('')}</div>` +
-        `<div class="fig">${playerArt(S.eq)}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
+      body.innerHTML = `<div class="who"><b>${esc(S.name || 'Il tuo personaggio')}</b><button class="ghost" data-look="1">✏️ Personalizza</button></div><div class="doll"><div class="col">${['testa', 'corpo', 'cintura', 'piedi'].map(slotBtn).join('')}</div>` +
+        `<div class="fig">${playerArt(S.eq, { look: S.look })}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
         `<div class="stats4"><span>⚔️ Danno <b>${weaponDmg()}</b></span><span>🛡️ Difesa <b>${Math.round(armorCut() * 100 + (P('pelleDura') ? 15 : 0))}%</b></span>` +
         `<span>🔥 Calore <b>${gear('warm')}</b></span><span>👟 Velocità <b>${spd >= 0 ? '+' : ''}${spd}%</b></span></div>` +
         '<p class="note">Tocca un oggetto che indossi per toglierlo. Quello che indossi non occupa spazio nello zaino.</p>' +
@@ -1815,6 +1817,7 @@
       else if (b.dataset.uneq) unequip(b.dataset.uneq);
       else if (b.dataset.perk) unlockPerk(b.dataset.perk);
       else if (b.dataset.flask) drinkFlask();
+      else if (b.dataset.look) openLook();
       else if (b.dataset.only) { S.opt.onlyCraftable = b.dataset.only === '1'; renderSheet(); }
       else if (b.dataset.petname) askText('Nome del cane', '', S.pet.name, n => { if (n) S.pet.name = n.slice(0, 16); renderSheet(); });
       else if (b.dataset.put) moveChest(b.dataset.put, true);
@@ -1895,20 +1898,20 @@
       let r = others.get(o.id);
       if (!r) {
         const m = L.marker([o.lat, o.lng], {
-          icon: L.divIcon({ className: 'other', html: `<span>${playerArt(o.eq || {})}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
+          icon: L.divIcon({ className: 'other', html: `<span>${playerArt(o.eq || {}, { look: o.look })}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
           keyboard: false,
         });
         m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); openPlayer(o.id); });
         if (map) m.addTo(map);
-        r = { marker: m, eqKey: JSON.stringify(o.eq || {}) };
+        r = { marker: m, eqKey: JSON.stringify(o.eq || {}) + JSON.stringify(o.look || {}) };
         others.set(o.id, r);
       } else {
         r.marker.setLatLng([o.lat, o.lng]);
-        const k = JSON.stringify(o.eq || {});
+        const k = JSON.stringify(o.eq || {}) + JSON.stringify(o.look || {});
         if (k !== r.eqKey) {
           r.eqKey = k;
           const el = r.marker.getElement();
-          if (el) el.querySelector('span').innerHTML = playerArt(o.eq || {});
+          if (el) el.querySelector('span').innerHTML = playerArt(o.eq || {}, { look: o.look });
         }
       }
       r.data = o;
@@ -1971,7 +1974,7 @@
   function onlineTick(dt) {
     if (!ONLINE.user) return;
     posT -= dt;
-    if (posT <= 0) { posT = 1; ONLINE.updatePos(S.pos, { day: S.day, eq: S.eq }); }
+    if (posT <= 0) { posT = 1; ONLINE.updatePos(S.pos, { day: S.day, eq: S.eq, look: S.look }); }
     remoteT -= dt;
     if (remoteT <= 0) { remoteT = 60; refreshRemote(); }
     giftT -= dt;
@@ -2296,6 +2299,41 @@
         : '<p class="note">Ancora nessuno in classifica: gioca online per entrarci!</p>';
     }).catch(() => { const b = $('#board'); if (b) b.innerHTML = '<p class="note">Classifica non disponibile.</p>'; });
   }
+  // ---------- Personalizzazione ----------
+  const LOOK_ROWS = [['skin', 'Carnagione', 'color'], ['hair', 'Capelli', 'text'], ['hairC', 'Colore capelli', 'color'], ['beard', 'Barba', 'text'],
+    ['eyes', 'Occhi', 'color'], ['shirt', 'Maglia', 'color'], ['pants', 'Pantaloni', 'color']];
+  function openLook(after) {
+    const look = { ...S.look };
+    let name = S.name;
+    const box = $('#modal .box');
+    const draw = () => {
+      box.innerHTML = `<h2>✏️ Il tuo personaggio</h2>
+        <div class="lookprev">${playerArt({}, { look })}</div>
+        <label class="field">Nome<input id="lookName" type="text" maxlength="20" placeholder="Senza nome" value="${esc(name)}"></label>` +
+        LOOK_ROWS.map(([k, label, kind]) => `<div class="lookrow"><small>${label}</small><div>` +
+          LOOK[k].map((v, i) => kind === 'color'
+            ? `<button class="sw ${look[k] === i ? 'on' : ''}" data-k="${k}" data-i="${i}" style="background:${v}" aria-label="${label} ${i + 1}"></button>`
+            : `<button class="opt ${look[k] === i ? 'on' : ''}" data-k="${k}" data-i="${i}">${v}</button>`).join('') + '</div></div>').join('') +
+        `<div class="btns"><button id="lookRnd">🎲 A caso</button><button id="lookNo">Annulla</button><button id="lookOk" class="primary">Salva</button></div>`;
+      $('#lookName').oninput = ev => { name = ev.target.value; };
+      for (const b of box.querySelectorAll('[data-k]')) b.onclick = () => { look[b.dataset.k] = +b.dataset.i; draw(); };
+      $('#lookRnd').onclick = () => { for (const k in LOOK) look[k] = Math.floor(Math.random() * LOOK[k].length); draw(); };
+      $('#lookNo').onclick = () => { $('#modal').hidden = true; if (after) after(); };
+      $('#lookOk').onclick = () => {
+        S.look = cleanLook(look);
+        S.name = name.trim().slice(0, 20);
+        $('#modal').hidden = true;
+        refreshPlayer(true);
+        renderSheet();
+        save();
+        SFX.play('craft');
+        if (after) after();
+      };
+    };
+    draw();
+    $('#modal').hidden = false;
+    box.scrollTop = 0;
+  }
   // finestra con una casella di testo
   function askText(title, text, value, cb) {
     const box = $('#modal .box');
@@ -2423,7 +2461,14 @@
     if (S.pts) $('#bar').classList.add('pts');
     updateSeason();
     resume();
-    if (isNew) {
+    if (isNew) openLook(showIntro);
+    else if (S.seenVer !== GAME_VERSION) {
+      S.seenVer = GAME_VERSION;
+      showNews();
+    }
+  }
+  function showIntro() {
+    {
       modal(`<h2>Sopravvivi</h2>
         <ul class="howto">
           <li>Tocca la mappa o usa la levetta per camminare.</li>
@@ -2433,9 +2478,6 @@
           <li>Segui le missioni 📜 in alto.</li>
         </ul>
         <p class="note">Altri consigli nella guida del menu ☰.</p>`, [['Inizia', null, 'primary']]);
-    } else if (S.seenVer !== GAME_VERSION) {
-      S.seenVer = GAME_VERSION;
-      showNews();
     }
   }
 
