@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.14.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.15.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,13 @@ Versione attuale: **0.14.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.15.0 · Tutto in pixel
+
+- Nello stile Pixel ora sono in pixel art anche mucca, pecora, orso, gallina, cane e capobranco
+- Pixel anche per banco, fornace, casse, letto, armadio, pollaio, stalla, orto, muri, torce, trappole, mercante, rovine, grotte e luoghi da esplorare
+- Icone dello zaino, delle ricette e delle barre di salute, fame, sete ed energia in pixel
+- Eventi del giorno disegnati: cassa del carico perduto, viandante col bastone, meteorite incandescente, alveare con le api
 
 ## 0.14.0 · Mondo pixel
 

@@ -542,8 +542,14 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.14.0';
+const GAME_VERSION = '0.15.0';
 const CHANGELOG = [
+  { v: '0.15.0', t: 'Tutto in pixel', items: [
+    'Nello stile Pixel ora sono in pixel art anche mucca, pecora, orso, gallina, cane e capobranco',
+    'Pixel anche per banco, fornace, casse, letto, armadio, pollaio, stalla, orto, muri, torce, trappole, mercante, rovine, grotte e luoghi da esplorare',
+    'Icone dello zaino, delle ricette e delle barre di salute, fame, sete ed energia in pixel',
+    'Eventi del giorno disegnati: cassa del carico perduto, viandante col bastone, meteorite incandescente, alveare con le api',
+  ] },
   { v: '0.14.0', t: 'Mondo pixel', items: [
     'Nuovo stile della mappa "Pixel" (ora è quello predefinito): prato, boschi, campi, sabbia e acqua disegnati in pixel art sopra le strade vere',
     'Alberi, abeti, cespugli, erba, rocce, falò, tettoia, tenda e i primi animali in pixel art',

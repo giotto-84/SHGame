@@ -301,6 +301,9 @@ function playerArt(eq = {}, opts = {}) {
 // restituisce l'SVG per una chiave, oppure null
 function art(key, cls = '') {
   const a = ART[key];
+  // stile pixel: la versione convertita in pixel, se è già pronta
+  const px = a && typeof PIX !== 'undefined' && PIX.on() && PIX.baked[key];
+  if (px) return `<img class="art pix ${cls}" src="${px}" alt="">`;
   return a ? `<svg class="art ${cls}" viewBox="0 0 64 64" aria-hidden="true">${a}</svg>` : null;
 }
 // icona di un oggetto: disegno se c'è, altrimenti emoji

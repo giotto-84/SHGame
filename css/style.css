@@ -78,10 +78,10 @@ button.ghost { background: transparent; color: var(--ink); border: 1.5px solid r
 #player span { font-size: 32px; transform: scaleX(var(--fx)); line-height: 1; position: relative; display: block; }
 #player span svg { width: 58px; height: 58px; display: block; margin-top: -22px; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.45)); overflow: visible; }
 /* personaggio a strati: gambe, braccio con l'arma */
-svg.pl .leg, svg.pl .arm { transform-box: view-box; }
-svg.pl .leg.l { transform-origin: 29px 44px; }
-svg.pl .leg.r { transform-origin: 36px 44px; }
-svg.pl .arm { transform-origin: 36px 29px; }
+.art.pl .leg, .art.pl .arm { transform-box: view-box; }
+.art.pl .leg.l { transform-origin: 29px 44px; }
+.art.pl .leg.r { transform-origin: 36px 44px; }
+.art.pl .arm { transform-origin: 36px 29px; }
 #player.walk svg { animation: bob .32s infinite alternate ease-in-out; }
 #player.walk .leg.l { animation: legA .32s infinite alternate ease-in-out; }
 #player.walk .leg.r { animation: legA .32s infinite alternate-reverse ease-in-out; }
@@ -355,23 +355,23 @@ svg.art { display: block; width: 100%; height: 100%; overflow: visible; }
 .ent.has-art span { width: 100%; height: 100%; filter: none !important; background: none !important; padding: 0 !important; display: block; transform-origin: 50% 85%; }
 .ent.has-art.k-animal span { transition: transform .2s; }
 .ent.has-art.k-animal.flip span { transform: scaleX(-1); }
-.ent.has-art.k-animal span svg { animation: bob .5s infinite alternate; transform-origin: 50% 90%; }
+.ent.has-art.k-animal span .art { animation: bob .5s infinite alternate; transform-origin: 50% 90%; }
 @keyframes bob { to { transform: translateY(-1.5px); } }
 .ent.has-art.ferro span, .ent.has-art.water span { filter: none; }
 .ent.has-art.t-falo span { animation: none; }
 .ent .flame { animation: flicker .35s infinite alternate; transform-origin: 0 0; }
 @keyframes flicker { from { transform: scale(1, 1); } to { transform: scale(1.08, 1.15) rotate(3deg); } }
-.ent.t-falo:not(.out) svg { filter: drop-shadow(0 0 10px rgba(255,150,50,.85)); }
+.ent.t-falo:not(.out) .art { filter: drop-shadow(0 0 10px rgba(255,150,50,.85)); }
 .ent.out .flame { display: none; }
 .ent.out span { filter: grayscale(.8) brightness(.8) !important; }
 .ent.working span { animation: wobble .22s infinite alternate !important; }
 @keyframes wobble { from { transform: rotate(-4deg); } to { transform: rotate(4deg) scale(1.04); } }
-.ent.alpha span svg { filter: drop-shadow(0 0 5px rgba(220,30,30,.8)); }
+.ent.alpha span .art { filter: drop-shadow(0 0 5px rgba(220,30,30,.8)); }
 .slot .ic, .row .ic { display: grid; place-items: center; }
-.slot .ic svg { width: 40px; height: 40px; }
-.row .ic svg { width: 40px; height: 40px; }
-.cost svg.art { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; }
-.st i svg { width: 18px; height: 18px; }
+.slot .ic .art { width: 40px; height: 40px; }
+.row .ic .art { width: 40px; height: 40px; }
+.cost .art { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; }
+.st i .art { width: 18px; height: 18px; }
 
 /* ---- online ---- */
 .other { display: grid; place-items: center; }
@@ -414,7 +414,7 @@ body:not(.online) #onlineCount { display: none; }
 details.owned { background: #fff; border-radius: 12px; padding: 8px 12px; margin-top: 12px; }
 details.owned summary { font-weight: 700; font-size: 14px; cursor: pointer; }
 .ownedlist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.ownedlist svg { width: 34px; height: 34px; }
+.ownedlist .art { width: 34px; height: 34px; }
 .flaskrow { border: 2px solid #bfe2ff; }
 .sips { display: flex; gap: 4px; margin: 4px 0 2px; }
 .sips i { width: 16px; height: 10px; border-radius: 4px; background: rgba(0,0,0,.1); }
@@ -432,14 +432,14 @@ details.owned summary { font-weight: 700; font-size: 14px; cursor: pointer; }
 .doll { display: grid; grid-template-columns: 1fr 110px 1fr; gap: 8px; align-items: center; margin-bottom: 10px; }
 .doll .col { display: flex; flex-direction: column; gap: 8px; }
 .doll .fig { background: radial-gradient(circle at 50% 60%, #dfeccf, #f6f1e4 70%); border-radius: 16px; height: 170px; display: grid; place-items: center; }
-.doll .fig svg { width: 120px; height: 120px; }
+.doll .fig .art { width: 120px; height: 120px; }
 .eqslot {
   display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; text-align: left;
   background: #fff; color: var(--ink); border-radius: 12px; padding: 6px 8px; min-height: 52px; border: 2px dashed rgba(0,0,0,.12);
 }
 .eqslot.full { border: 2px solid var(--leaf); }
 .eqslot .ic { grid-row: span 2; display: grid; place-items: center; font-size: 22px; }
-.eqslot .ic svg { width: 32px; height: 32px; }
+.eqslot .ic .art { width: 32px; height: 32px; }
 .eqslot .ic i { font-style: normal; opacity: .35; }
 .eqslot small { font-size: 10px; color: #6b7a6f; font-weight: 700; text-transform: uppercase; }
 .eqslot b { font-size: 12px; line-height: 1.15; }
@@ -515,17 +515,17 @@ body.leaves.playing #fx { display: block; }
   100% { transform: translate(0, 110vh) rotate(360deg); }
 }
 /* stagioni: colori di alberi e mappa */
-body[data-season=autunno] .t-albero svg { filter: sepia(.7) saturate(1.7) hue-rotate(-12deg); }
-body[data-season=inverno] .t-albero svg, body[data-season=inverno] .t-erba svg { filter: saturate(.35) brightness(1.18); }
+body[data-season=autunno] .t-albero .art { filter: sepia(.7) saturate(1.7) hue-rotate(-12deg); }
+body[data-season=inverno] .t-albero .art, body[data-season=inverno] .t-erba .art { filter: saturate(.35) brightness(1.18); }
 body[data-season=inverno] #map .leaflet-layer { filter: saturate(.75) brightness(1.06); }
 .leaflet-gl-layer canvas { outline: none; }
 body:not([data-season=autunno]) #fx i:nth-child(2n) { display: none; }
 
 /* cane, mercante, record */
 .pet { transition: none; }
-.pet span svg { width: 40px; height: 40px; }
+.pet span .art { width: 40px; height: 40px; }
 .pet.flip span { transform: scaleX(-1); }
-.pet.run span svg { animation: bob .25s infinite alternate; }
+.pet.run span .art { animation: bob .25s infinite alternate; }
 .row.trade .give { font-size: 14px; } .row.trade .give small { color: #6b7a6f; }
 .row.trade .get { font-weight: 800; color: var(--forest); margin-top: 4px; }
 .rec { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
@@ -553,7 +553,7 @@ body.placing #controls, body.placing #joy { display: none; }
 .who b { font-size: 16px; }
 .who button { min-height: 36px; font-size: 13px; }
 .lookprev { position: sticky; top: -20px; z-index: 2; box-shadow: 0 6px 10px -8px rgba(0,0,0,.3); display: grid; place-items: center; height: 120px; background: radial-gradient(circle at 50% 60%, #dfeccf, #f6f1e4 70%); border-radius: 16px; margin-bottom: 8px; }
-.lookprev svg { width: 130px; height: 130px; }
+.lookprev .art { width: 130px; height: 130px; }
 .lookrow { margin: 8px 0; }
 .lookrow small { display: block; font-size: 11px; font-weight: 800; color: #6b7a6f; text-transform: uppercase; margin-bottom: 4px; }
 .lookrow div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -567,7 +567,7 @@ body.placing #controls, body.placing #joy { display: none; }
 .ent.landmark span { filter: drop-shadow(0 0 6px rgba(255,211,77,.9)); }
 .ent.landmark::after { content: ''; position: absolute; inset: 8% 8% 18%; border-radius: 50%; border: 2px dashed rgba(214,180,83,.9); animation: spin 12s linear infinite; pointer-events: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.t-pavimento span svg { opacity: .95; }
+.t-pavimento span .art { opacity: .95; }
 .qbar.big { height: 12px; border-radius: 6px; margin: 10px 0; }
 ul.crops { list-style: none; padding: 0; margin: 6px 0; font-size: 14px; }
 ul.crops li { padding: 5px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
@@ -623,12 +623,15 @@ body.sheeton #toasts { top: auto; bottom: calc(var(--safe-b, 0px) + 24px); }
 /* ---- mondo pixel ---- */
 svg.pix { image-rendering: pixelated; }
 body.pixel[data-season] #map .leaflet-layer.gioco { filter: none; }
-body.pixel[data-season=inverno] .t-albero svg, body.pixel[data-season=inverno] .t-erba svg { filter: none; }
+body.pixel[data-season=inverno] .t-albero .art, body.pixel[data-season=inverno] .t-erba .art { filter: none; }
 body.pixel #player span svg { width: 52px; height: 64px; margin-top: -30px; filter: none; }
 body.pixel #player.walk svg.pix .leg.l { animation: legPx .32s steps(1) infinite; }
 body.pixel #player.walk svg.pix .leg.r { animation: legPx .32s steps(1) infinite .16s; }
 body.pixel #player.walk svg.pix { animation: none; }
 @keyframes legPx { 50% { transform: translateY(-1px); } }
-.ent.px span svg { filter: none; }
+.ent.px span .art { filter: none; }
 .ent.px.t-falo .flame { animation: pxflick .5s steps(2) infinite; }
 @keyframes pxflick { 50% { transform: translateY(-1px); opacity: .85; } }
+
+img.art { display: block; width: 100%; height: 100%; image-rendering: pixelated; -webkit-user-drag: none; pointer-events: none; }
+.cost img.art { display: inline-block; }

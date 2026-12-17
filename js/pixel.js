@@ -360,6 +360,94 @@ const PIX = (() => {
     return toSvg(g, 'pl', extra);
   }
 
+  // ---------- eventi del giorno ----------
+  S.ev_carico = () => {
+    const g = grid(16, 14), a = '#b8875a', b = '#8f6239', c = '#6b4527';
+    shadow(g, 8, 13, 7);
+    for (let y = 4; y <= 12; y++) for (let x = 2; x <= 13; x++) put(g, x, y, y === 4 || y === 8 ? c : (x === 2 || x === 13 || x === 7) ? b : a);
+    for (let y = 4; y <= 12; y++) put(g, 8, y, '#c9a46a');
+    for (let x = 2; x <= 13; x++) put(g, x, 6, '#c9a46a');
+    put(g, 7, 6, '#e1b545'); put(g, 8, 6, '#e1b545');
+    outline(g, K);
+    return g;
+  };
+  S.ev_viandante = () => {
+    const g = grid(16, 20), cl = '#6b5a8a', cd = '#4e4166', sk = '#e8c49c';
+    shadow(g, 8, 19, 5);
+    for (let y = 1; y <= 18; y++) put(g, 13, y, '#7a5233');
+    put(g, 12, 1, '#7a5233'); put(g, 13, 0, '#a0763f');
+    for (let y = 2; y <= 6; y++) for (let x = 5; x <= 10; x++) put(g, x, y, cl);
+    for (let y = 4; y <= 6; y++) for (let x = 7; x <= 10; x++) put(g, x, y, sk);
+    put(g, 9, 5, K); for (let x = 7; x <= 10; x++) put(g, x, 7, '#d9d4c8');
+    for (let y = 7; y <= 17; y++) { const r = 3 + Math.floor((y - 7) / 4); for (let x = 8 - r; x <= 7 + r; x++) put(g, x, y, x < 8 ? cd : cl); }
+    for (let y = 9; y <= 12; y++) put(g, 12, y, sk);
+    outline(g, K);
+    return g;
+  };
+  S.ev_meteorite = () => {
+    const g = grid(16, 14), c = ['#2e2a2e', '#4a434a', '#6b636b'];
+    shadow(g, 8, 13, 7);
+    blob(g, 8, 8, 5.2, c, 21);
+    for (const [x, y] of [[5, 7], [6, 8], [7, 8], [8, 9], [10, 6], [10, 7], [9, 11], [6, 10]]) put(g, x, y, '#ff8a2c');
+    for (const [x, y] of [[7, 9], [10, 7]]) put(g, x, y, '#ffe27a');
+    outline(g, K);
+    return g;
+  };
+  S.ev_alveare = () => {
+    const g = grid(16, 18), y1 = '#e0a43a', y2 = '#b8782a';
+    shadow(g, 8, 17, 4);
+    for (let y = 0; y <= 2; y++) put(g, 8, y, '#6b4527');
+    for (let y = 3; y <= 15; y++) {
+      const r = y < 5 ? 2 : y < 7 ? 4 : y < 13 ? 5 : 3;
+      for (let x = 8 - r; x < 8 + r; x++) put(g, x, y, y % 3 === 0 ? y2 : x > 8 ? '#f2c25a' : y1);
+    }
+    for (let x = 7; x <= 8; x++) put(g, x, 12, '#3a2a1e');
+    outline(g, K);
+    for (const [x, y] of [[2, 5], [13, 8], [12, 3]]) { put(g, x, y, '#f2c25a'); put(g, x + 1, y, K); }
+    return g;
+  };
+
+  // ---------- conversione automatica in pixel dei disegni ----------
+  // ogni disegno SVG viene ridotto a una griglia piccola con bordo netto: tutto lo stile resta uniforme
+  const baked = {};
+  async function bakeOne(key, N) {
+    const svg = art(key).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"');
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N), p = d.data, out = new Uint8ClampedArray(p);
+    const solid = i => p[i + 3] > 110;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4;
+      if (solid(i)) { out[i + 3] = 255; continue; }
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const X = x + dx, Y = y + dy; return X >= 0 && Y >= 0 && X < N && Y < N && solid((Y * N + X) * 4); });
+      if (near) { out[i] = 31; out[i + 1] = 42; out[i + 2] = 28; out[i + 3] = 255; }
+      else if (p[i + 3] > 20 && y > N * 0.75 && p[i] < 80) { out[i] = 0; out[i + 1] = 0; out[i + 2] = 0; out[i + 3] = 70; }   // ombra a terra
+      else out[i + 3] = 0;
+    }
+    d.data.set(out);
+    g.putImageData(d, 0, 0);
+    baked[key] = c.toDataURL();
+  }
+  let bakeP = null;
+  function bake() {
+    if (bakeP) return bakeP;
+    bakeP = (async () => {
+      const keys = Object.keys(ART);
+      for (let i = 0; i < keys.length; i += 12) {
+        await Promise.all(keys.slice(i, i + 12).map(k => bakeOne(k, 26).catch(() => {})));
+        await new Promise(r => setTimeout(r, 0));   // non bloccare il gioco
+      }
+    })();
+    return bakeP;
+  }
+  const on = () => document.body.classList.contains('pixel');
+
   // colori delle chiome per stagione
   const LEAF = { autunno: ['#7a3e1a', '#c0662a', '#e3a33c'] };
   const SNOWY = ['pino', 'albero', 'cespuglio', 'tettoia', 'tenda', 'roccia', 'ferro'];
@@ -392,5 +480,5 @@ const PIX = (() => {
     if (!cache[ck]) cache[ck] = toSvg(seasonal(S[key](), key, season), '', key === 'falo' ? flame(5, 3) : '');
     return cache[ck];
   }
-  return { texture, attach, preload, base, cssTexture, sprite, player, has: k => !!S[k] };
+  return { texture, attach, preload, base, cssTexture, sprite, player, has: k => !!S[k], bake, baked, on };
 })();

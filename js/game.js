@@ -241,8 +241,15 @@
   // stile pixel (predefinito): sprite e personaggio in pixel art
   const pixelOn = () => !S || !S.opt || S.opt.mapStyle === 'pixel';
   const pArt = (eq, o) => pixelOn() ? PIX.player(eq, o) : playerArt(eq, o);
+  function setHudIcons() {
+    const hud = { hp: art('heart'), food: art('i_carneCotta'), water: art('i_acqua'), energy: art('bolt') };
+    for (const k in hud) $(`#st-${k} i`).innerHTML = hud[k];
+  }
   function applyPixel() {
     document.body.classList.toggle('pixel', pixelOn());
+    setHudIcons();
+    if (!$('#sheet').hidden) renderSheet();
+    if (petE) { petE.marker.remove(); petE = null; }   // il cane si ridisegna al prossimo passo
     for (const e of ents.values()) if (e.marker && !(e.ref && (e.ref.g || e.ref.e))) show(e, false);
     playerKey = '';
     refreshPlayer(true);
@@ -3028,7 +3035,7 @@
       [['Riprendi', null, 'primary'], ['📖 Diario', openDiary], ['☁️ Online', openAccount], ['🏆 Record', showRecords], ['🆕 Novità', showNews], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
-    $('#mapStyle').onchange = ev => { S.opt.mapStyle = ev.target.value; setBaseLayer(); applyPixel(); };
+    $('#mapStyle').onchange = ev => { S.opt.mapStyle = ev.target.value; setBaseLayer(); applyPixel(); if (pixelOn()) PIX.bake().then(() => { if (pixelOn()) applyPixel(); }); };
     $('#bigToggle').onchange = ev => { S.opt.big = ev.target.checked; applyUiOpts(); };
     $('#leftToggle').onchange = ev => { S.opt.left = ev.target.checked; applyUiOpts(); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
@@ -3254,6 +3261,7 @@
     gridDirty();
     applyUiOpts();
     document.body.classList.toggle('pixel', pixelOn());
+    if (pixelOn()) PIX.bake().then(() => { if (S && pixelOn()) applyPixel(); });
     SFX.on = S.opt.sound;
     HAPTIC.on = S.opt.vib;
     $('#start').hidden = true;
@@ -3328,8 +3336,7 @@
 
   function boot() {
     $('#player span').innerHTML = pArt({});
-    const hud = { hp: art('heart'), food: art('i_carneCotta'), water: art('i_acqua'), energy: art('bolt') };
-    for (const k in hud) $(`#st-${k} i`).innerHTML = hud[k];
+    setHudIcons();
     setupJoystick();
     setupKeys();
     setupSheet();

@@ -1,6 +1,6 @@
 // Service worker: mette in cache il gioco per avvii veloci e offline.
 // La mappa già vista (vettoriale o a immagini) resta salvata (cache "shg-tiles"): così si gioca anche senza rete.
-const CACHE = 'shg-v17';
+const CACHE = 'shg-v18';
 const TILES = 'shg-tiles';
 const MAX_TILES = 3000;
 const SHELL = [
