@@ -68,6 +68,7 @@ const ITEMS = {
   pecora:       { name: 'Pecora',           icon: '🐑', stack: 2 },
   lana:         { name: 'Lana',             icon: '🧶' },
   oro:          { name: 'Pepita d\'oro',    icon: '🪙' },
+  miele:        { name: 'Miele',            icon: '🍯', use: { food: 15, hp: 8 }, verb: 'Mangia' },
   cristallo:    { name: 'Cristallo',        icon: '💎' },
   cimelio:      { name: 'Cimelio',          icon: '🏺' },
   // tinture e vestiti
@@ -400,12 +401,53 @@ const QUESTS = [
   { id: 'diario', t: 'Scopri 25 voci del diario 📖', n: 25, p: (c, S) => Object.keys(S.diary || {}).length, r: { cimelio: 1, oro: 1 } },
 ];
 
+// Sfide del giorno: 3 a sorte per ogni giorno di gioco, adatte a quello che sai già fare
+// p = contatore che deve crescere; need = quando può uscire; n = [min, max] obiettivo
+const DAILY = [
+  { id: 'legno', t: 'Raccogli {n} legno', n: [12, 20], sk: 'legno', p: c => c.gather.legno || 0, r: { corda: 1 } },
+  { id: 'pietra', t: 'Raccogli {n} pietre', n: [8, 14], sk: 'scavo', p: c => c.gather.pietra || 0, r: { legno: 4 } },
+  { id: 'fibra', t: 'Raccogli {n} fibra', n: [8, 14], sk: 'raccolta', p: c => c.gather.fibra || 0, r: { bacche: 4 } },
+  { id: 'bacche', t: 'Raccogli {n} bacche', n: [6, 10], sk: 'raccolta', p: c => c.gather.bacche || 0, r: { fibra: 4 }, need: (S, ss) => ss !== 'inverno' },
+  { id: 'ferro', t: 'Estrai {n} ferro grezzo', n: [3, 6], sk: 'scavo', p: c => c.gather.ferroGrezzo || 0, r: { carneCotta: 2 }, need: (S, ss, own) => own('piccone') },
+  { id: 'cammina', t: 'Cammina per {n} metri', n: [600, 1200], sk: 'vita', p: c => Math.floor(c.walked || 0), r: { bacche: 3, acqua: 1 }, step: 100 },
+  { id: 'bevi', t: 'Bevi {n} volte a una fonte', n: [2, 4], sk: 'vita', p: c => c.drinks || 0, r: { erbe: 2 } },
+  { id: 'caccia', t: 'Abbatti {n} animali', n: [2, 4], sk: 'caccia', p: c => Object.values(c.kill).reduce((a, b) => a + b, 0), r: { pelle: 2 } },
+  { id: 'lupi', t: 'Sconfiggi {n} lupi', n: [2, 3], sk: 'lotta', p: c => c.kill.lupo || 0, r: { benda: 2 }, need: S => S.day >= 3 },
+  { id: 'pesca', t: 'Pesca {n} pesci', n: [2, 4], sk: 'pesca', p: c => c.fish || 0, r: { semeGrano: 2 }, need: (S, ss, own) => own('canna') },
+  { id: 'cucina', t: 'Cucina {n} piatti', n: [2, 4], sk: 'arte', p: c => ['carneCotta', 'pesceCotto', 'frittata', 'stufato', 'pane', 'patataCotta', 'zuppa', 'marmellata', 'tortaMele', 'tisana'].reduce((a, k) => a + (c.craft[k] || 0), 0), r: { legno: 5 }, need: S => S.structs.some(s => s.type === 'falo') },
+  { id: 'crea', t: 'Crea {n} oggetti', n: [3, 5], sk: 'arte', p: (c, S) => S.stats.crafted, r: { corda: 2 } },
+  { id: 'esplora', t: 'Esplora {n} luoghi abbandonati', t1: 'Esplora un luogo abbandonato', n: [1, 2], sk: 'vita', p: c => c.explore || 0, r: { medicina: 1 } },
+  { id: 'semina', t: 'Pianta {n} semi nell\'orto', t1: 'Pianta un seme nell\'orto', n: [1, 2], sk: 'raccolta', p: c => c.planted || 0, r: { semePatata: 2 }, need: S => S.structs.some(s => s.type === 'orto') },
+  { id: 'evento', t: 'Raggiungi l\'evento del giorno 📍', n: [1, 1], sk: 'vita', p: c => c.events || 0, r: { lingotto: 1 } },
+];
+const DAILY_BONUS = { oro: 1, stufato: 1 };       // tutte e 3 le sfide completate
+// regalo del ritorno: cresce con i giorni di fila in cui giochi (giorni veri del calendario)
+const STREAK_GIFTS = [
+  { n: 1, r: { bacche: 3 } },
+  { n: 2, r: { bacche: 3, corda: 1 } },
+  { n: 3, r: { carneCotta: 2, corda: 1 } },
+  { n: 4, r: { carneCotta: 2, benda: 2 } },
+  { n: 5, r: { lingotto: 1, stufato: 1 } },
+  { n: 6, r: { lingotto: 2, medicina: 1 } },
+  { n: 7, r: { oro: 1, lingotto: 2, stufato: 1 } },
+];
+// eventi sulla mappa: uno per giorno di gioco, da raggiungere prima che sparisca
+const EVENTS = {
+  carico:   { name: 'Carico perduto', icon: '📦', verb: '📦 Apri il carico', desc: 'Una cassa caduta da un carro', loot: [{ legno: 6, corda: 2 }, { lingotto: 1, pelle: 2 }, { semeGrano: 2, semePatata: 2 }, { benda: 2, medicina: 1 }] },
+  viandante:{ name: 'Viandante stanco', icon: '🧙', verb: '🧙 Aiuta il viandante', desc: 'Ha fame: dagli un cibo e ti ricompensa', want: ['bacche', 'carneCotta', 'pesceCotto', 'pane', 'patataCotta', 'stufato', 'frittata'], loot: [{ oro: 1, semeMelo: 1 }, { lingotto: 2, tintaBlu: 1 }, { oro: 2 }] },
+  meteorite:{ name: 'Meteorite caduto', icon: '☄️', verb: '☄️ Scava il meteorite', desc: 'È caduta una stella! Serve il piccone', night: true, tool: 'piccone', loot: [{ ferroGrezzo: 5, oro: 1 }, { ferroGrezzo: 4, oro: 2 }] },
+  alveare:  { name: 'Alveare selvatico', icon: '🍯', verb: '🍯 Prendi il miele', desc: 'Miele dolcissimo, ma le api pungono', loot: [{ miele: 3 }, { miele: 2, erbe: 2 }] },
+};
+const EVENT_LIFE = 0.5;   // l'evento resta per mezza giornata di gioco
+for (const k in EVENTS) STRUCTS['ev_' + k] = { name: EVENTS[k].name, icon: EVENTS[k].icon, npc: true, event: k, cost: {}, desc: EVENTS[k].desc };
+
 // Diario dell'esploratore: cosa si può scoprire, e il premio per ogni sezione completata
 const DIARY = [
   { id: 'a', name: 'Animali', icon: '🐾', keys: ['coniglio', 'cinghiale', 'cervo', 'gallina', 'mucca', 'pecora', 'cane', 'lupo', 'capobranco', 'orso'], reward: { pelle: 6, lingotto: 2 } },
   { id: 'n', name: 'Natura', icon: '🌳', keys: ['albero', 'pino', 'roccia', 'ferro', 'cespuglio', 'erba', 'erbe', 'sorgente'], reward: { semeMelo: 2, erbe: 4 } },
   { id: 'l', name: 'Luoghi', icon: '🗺️', keys: ['fontanella', 'rovine', 'magazzino', 'farmacia', 'rottami', 'grotta', 'relitto', 'meraviglia'], reward: { oro: 2, medicina: 2 } },
   { id: 'c', name: 'Raccolti', icon: '🧺', keys: ['bacche', 'grano', 'patata', 'melo'], reward: { tortaMele: 2 } },
+  { id: 'e', name: 'Eventi', icon: '📍', keys: ['ev_carico', 'ev_viandante', 'ev_meteorite', 'ev_alveare'], reward: { oro: 2, lingotto: 2 } },
   { id: 'f', name: 'Cucina', icon: '🍳', keys: ['carneCotta', 'pesceCotto', 'frittata', 'stufato', 'pane', 'patataCotta', 'zuppa', 'marmellata', 'carneSecca', 'formaggio', 'tortaMele', 'tisana'], reward: { anello: 1 } },
 ];
 
@@ -499,8 +541,16 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.12.0';
+const GAME_VERSION = '0.13.0';
 const CHANGELOG = [
+  { v: '0.13.0', t: 'Ogni giorno qualcosa di nuovo', items: [
+    'Sfide del giorno: 3 obiettivi nuovi a ogni alba, adatti a quello che sai già fare. Completale tutte per un premio extra 🎁',
+    'Evento del giorno sulla mappa: carico perduto 📦, viandante affamato 🧙, alveare 🍯 o meteorite ☄️ di notte. Tocca il segnale arancione e il personaggio ci va da solo',
+    'Giorni di fila 🔥: ogni giorno che torni a giocare ricevi un regalo, sempre più grande fino al 7° giorno',
+    'Finite le missioni, in alto compare la prossima sfida del giorno',
+    'Nuovo cibo: miele 🍯. Nuova sezione del diario: Eventi',
+    'Avvisi più ordinati: massimo due alla volta, e col pannello aperto scendono in basso',
+  ] },
   { v: '0.12.0', t: 'Casa vera', items: [
     'Pavimento a griglia: quadrati di 16 m che si agganciano tra loro e formano le stanze',
     'Muri e porte vicino al pavimento si attaccano da soli ai lati ancora aperti',

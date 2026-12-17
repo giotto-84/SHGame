@@ -354,15 +354,30 @@
   }
 
   // ---------- Messaggi ----------
+  // avvisi in coda: al massimo 2 a schermo, gli altri aspettano il loro turno
+  const toastQ = [];
+  let toastOn = 0;
   function toast(msg, cls = '') {
+    if (toastQ.some(t => t.msg === msg)) return;
+    toastQ.push({ msg, cls, at: Date.now() });
+    if (toastQ.length > 6) toastQ.splice(0, toastQ.length - 6);
+    toastNext();
+  }
+  function toastNext() {
+    // un avviso rimasto in coda troppo a lungo non serve più (tranne premi e missioni)
+    while (toastQ.length && toastQ[0].cls !== 'quest' && Date.now() - toastQ[0].at > 4000) toastQ.shift();
+    if (toastOn >= 2 || !toastQ.length) return;
+    const { msg, cls } = toastQ.shift();
     const el = document.createElement('div');
     el.className = 'toast ' + cls;
     el.textContent = msg;
     $('#toasts').appendChild(el);
-    setTimeout(() => el.classList.add('out'), 2400);
-    setTimeout(() => el.remove(), 2900);
-    while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
+    toastOn++;
+    const life = cls === 'quest' ? 3000 : 2400, quick = toastQ.length ? 0.6 : 1;
+    setTimeout(() => el.classList.add('out'), life * quick);
+    setTimeout(() => { el.remove(); toastOn--; toastNext(); }, life * quick + 500);
   }
+
   function floatText(txt, cls = '') {
     const el = document.createElement('div');
     el.className = 'float ' + cls;
@@ -801,6 +816,7 @@
       return toast(`${sd.name} riparato`);
     }
     if (sd.trap) return toast(`Trappola: ancora ${s.uses} colpi`);
+    if (sd.event) return eventAction(e);
     switch (s.type) {
       case 'tenda': return sleep(s);
       case 'orto': return ortoAction(s);
@@ -1836,11 +1852,171 @@
       if (!$('#sheet').hidden) renderSheet();
     }
     const q = activeQuests()[0], chip = $('#quest');
-    if (!q || S.tut < TUTORIAL.length) { chip.hidden = true; return; }
+    if (S.tut < TUTORIAL.length) { chip.hidden = true; return; }
+    const dl = S.daily && S.daily.day === S.day ? S.daily.list : [];
+    const dd = dl.filter(x => x.done).length;
+    const badge = dl.length ? `<em>☀️ ${dd}/${dl.length}</em>` : '';
     chip.hidden = false;
-    const cur = Math.min(q.n, q.p(S.c, S));
-    chip.innerHTML = `<b>📜</b> ${q.t} <span>${cur}/${q.n}</span>`;
+    if (q) {
+      const cur = Math.min(q.n, q.p(S.c, S));
+      chip.innerHTML = `<b>📜</b> ${q.t} <span>${cur}/${q.n}</span>${badge}`;
+    } else {
+      // tutte le missioni fatte: in alto va la prossima sfida del giorno
+      const x = dl.find(y => !y.done);
+      chip.innerHTML = x ? `<b>☀️</b> ${dailyText(x)} <span>${dailyCur(x)}/${x.n}</span>${badge}` : `<b>☀️</b> Sfide di oggi completate! Torna domani <span>🔥 ${S.streak ? S.streak.n : 1}</span>`;
+    }
   }
+
+  // ---------- Sfide del giorno, serie di giorni ed eventi ----------
+  const todayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function dailyNew() {
+    const r = rng(hash(S.day, 777, S.q.done.length));
+    const pool = DAILY.filter(d => d.id !== 'evento' && (!d.need || d.need(S, season, owns)));
+    const list = [];
+    while (list.length < 2 && pool.length) list.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+    list.push(DAILY.find(d => d.id === 'evento'));   // la terza è sempre l'evento sulla mappa
+    const lvl = Math.min(1, (S.day - 1) / 12);        // più giorni, obiettivi un po' più grandi
+    S.daily = {
+      day: S.day, bonus: false,
+      list: list.map(d => {
+        let n = Math.round(d.n[0] + (d.n[1] - d.n[0]) * Math.min(1, lvl * 0.7 + r() * 0.5));
+        if (d.step) n = Math.round(n / d.step) * d.step;
+        return { id: d.id, n, base: d.p(S.c, S), done: false };
+      }),
+    };
+  }
+  const dailyDef = id => DAILY.find(d => d.id === id);
+  const dailyCur = x => Math.min(x.n, Math.max(0, dailyDef(x.id).p(S.c, S) - x.base));
+  const dailyText = x => (x.n === 1 && dailyDef(x.id).t1 || dailyDef(x.id).t).replace('{n}', x.n);
+  function checkDaily() {
+    if (S.tut < TUTORIAL.length) return;
+    if (!S.daily || S.daily.day !== S.day) { dailyNew(); evNew(); if (S.day > 1) toast('☀️ Nuove sfide del giorno! Le trovi in 📜 Missioni', 'quest'); }
+    for (const x of S.daily.list) {
+      if (x.done || dailyCur(x) < x.n) continue;
+      x.done = true;
+      const d = dailyDef(x.id);
+      addXp(d.sk, 25); addXp('vita', 5);
+      give(d.r);
+      SFX.play('quest'); HAPTIC.buzz([30, 40, 60]);
+      toast(`☀️ Sfida completata: ${dailyText(x)} · ${itemsText(d.r)}`, 'quest');
+      if (!$('#sheet').hidden && $('#sheet').dataset.tab === 'quest') renderSheet();
+    }
+    if (!S.daily.bonus && S.daily.list.every(x => x.done)) {
+      S.daily.bonus = true;
+      S.c.dailyAll = (S.c.dailyAll || 0) + 1;
+      give(DAILY_BONUS);
+      setTimeout(() => { SFX.play('quest'); toast(`🎁 Tutte le sfide di oggi! Premio extra: ${itemsText(DAILY_BONUS)}`, 'quest'); floatText('🎁 Bonus', 'gold'); }, 900);
+    }
+    checkStreak();
+  }
+  // giorni veri di fila in cui giochi: regalo al ritorno
+  function checkStreak() {
+    const t = todayStr();
+    const st = S.streak || (S.streak = { last: '', n: 0, best: 0 });
+    if (st.last === t) return;
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    st.n = st.last === todayStr(y) ? st.n + 1 : 1;
+    st.last = t;
+    st.best = Math.max(st.best, st.n);
+    const g = STREAK_GIFTS[Math.min(st.n, STREAK_GIFTS.length) - 1];
+    const gift = { ...g.r };
+    setTimeout(() => {
+      give(gift);
+      SFX.play('quest');
+      toast(st.n > 1 ? `🔥 ${st.n} giorni di fila! Regalo del ritorno: ${itemsText(gift)}` : `🎁 Regalo di oggi: ${itemsText(gift)} · torna domani per un regalo più grande`, 'quest');
+    }, 1800);
+  }
+  // l'evento del giorno: compare a 120-260 m, resta mezza giornata
+  let evE = null;
+  function evNew() {
+    const r = rng(hash(S.day, 991, Math.round(S.pos.lat * 100), Math.round(S.pos.lng * 100)));
+    const kinds = Object.keys(EVENTS).filter(k => !EVENTS[k].tool || owns(EVENTS[k].tool));
+    const kind = kinds[Math.floor(r() * kinds.length)];
+    for (let i = 0; i < 12; i++) {
+      const a = r() * Math.PI * 2, d = 120 + r() * 140;
+      const p = offsetM(S.pos, Math.cos(a) * d, Math.sin(a) * d);
+      if (TERRAIN.isWater(p) && i < 11) continue;
+      const t0 = EVENTS[kind].night ? Math.max(S.time, 14 / 24) : S.time;   // il meteorite cade la sera
+      S.ev = { kind, lat: p.lat, lng: p.lng, day: S.day, from: t0, to: Math.min(0.999, t0 + EVENT_LIFE), done: false };
+      break;
+    }
+    evSync();
+  }
+  function evLive() {
+    const v = S.ev;
+    return v && !v.done && v.day === S.day && S.time >= v.from && S.time < v.to;
+  }
+  function evSync() {
+    const live = evLive();
+    if (evE && (!S.ev || evE.type !== 'ev_' + S.ev.kind || evE.lat !== S.ev.lat || evE.lng !== S.ev.lng)) {
+      show(evE, false); ents.delete(evE.id);
+      if (target === evE) target = null;
+      evE = null;
+    }
+    if (live && !evE) {
+      const v = S.ev;
+      evE = { id: 'npc_ev', kind: 'struct', type: 'ev_' + v.kind, lat: v.lat, lng: v.lng, ref: { type: 'ev_' + v.kind, npc: true } };
+      ents.set(evE.id, evE);
+      visTimer = 0;
+      if (!v.told) {
+        v.told = true;
+        toast(`📍 ${EVENTS[v.kind].icon} ${EVENTS[v.kind].name} a ${Math.round(dist(v, S.pos))} m! Tocca il segnale in alto per andarci`, 'quest');
+      }
+    } else if (!live && evE) {
+      show(evE, false); ents.delete(evE.id);
+      if (target === evE) target = null;
+      evE = null;
+    }
+    // stavi camminando verso l'evento: appena lo vedi, il personaggio ci va da solo
+    if (evE && evE.marker && moveTo && !target && dist(moveTo, evE) < 3) { target = evE; moveTo = null; setDest(null); }
+    const chip = $('#evchip');
+    const soon = S.ev && !S.ev.done && S.ev.day === S.day && S.time < S.ev.from;
+    if (soon && S.tut >= TUTORIAL.length) {
+      const h = (S.ev.from - S.time) * 24;
+      chip.hidden = false;
+      chip.innerHTML = `<b>${EVENTS[S.ev.kind].icon}</b> Stasera: ${EVENTS[S.ev.kind].name.toLowerCase()} <span>tra ${h >= 1 ? Math.floor(h) + ' h' : Math.round(h * 60) + ' min'}</span>`;
+      return;
+    }
+    if (!live) { chip.hidden = true; return; }
+    const v = S.ev, d = dist(v, S.pos), vv = vecM(S.pos, v);
+    const arrows = ['➡️', '↗️', '⬆️', '↖️', '⬅️', '↙️', '⬇️', '↘️'];
+    const ar = arrows[(Math.round(Math.atan2(vv.y, vv.x) / (Math.PI / 4)) + 8) % 8];
+    const left = (v.to - S.time) * 24;
+    chip.hidden = false;
+    chip.innerHTML = `<b>${EVENTS[v.kind].icon}</b> ${EVENTS[v.kind].name} <span>${d < 15 ? 'qui!' : `${Math.round(d)} m ${ar}`} · ⏳ ${left >= 1 ? Math.floor(left) + ' h' : Math.round(left * 60) + ' min'}</span>`;
+  }
+  function evGo() {
+    if (!evLive()) return S.ev && !S.ev.done ? toast(`${EVENTS[S.ev.kind].icon} Arriverà stasera: tieni pronto il piccone ⛏️`) : null;
+    if (S.gps) return toast(`Cammina verso ${EVENTS[S.ev.kind].name}: è a ${Math.round(dist(S.ev, S.pos))} m`);
+    cancelGather();
+    target = evE && evE.marker ? evE : null;
+    moveTo = target ? null : { lat: S.ev.lat, lng: S.ev.lng };
+    setDest(moveTo);
+    if (!target) map.panTo([S.ev.lat, S.ev.lng]);
+  }
+  function eventAction(e) {
+    const v = S.ev, ed = EVENTS[v.kind];
+    const r = rng(hash(S.day, 313));
+    const loot = { ...ed.loot[Math.floor(r() * ed.loot.length)] };
+    if (ed.tool && !owns(ed.tool) && !owns(ed.tool + 'Ferro')) return toast(`${ed.desc}`, 'warn');
+    if (ed.want) {
+      const food = ed.want.find(k => has(k));
+      if (!food) return toast(`🧙 «Ho tanta fame…» Portagli qualcosa da mangiare: ${ed.want.slice(0, 4).map(k => ITEMS[k].icon).join(' ')}`, 'warn');
+      pay({ [food]: 1 });
+      toast(`🧙 «Grazie per ${ITEMS[food].name.toLowerCase()}! Prendi questo.»`, 'quest');
+    }
+    if (v.kind === 'alveare' && !(S.eq.corpo === 'mantello')) { hurtPlayer(8); floatText('🐝 -8', 'red'); SFX.play('hurt'); }
+    v.done = true;
+    S.c.events = (S.c.events || 0) + 1;
+    give(loot);
+    addXp('vita', 20);
+    diaryAdd('ev_' + v.kind);
+    SFX.play('quest'); SFX.play('pickup'); HAPTIC.buzz([30, 30, 60]);
+    floatText('+' + itemsText(loot), 'gold');
+    toast(`${ed.icon} ${ed.name}: ${itemsText(loot)}`, 'quest');
+    fadeEvent();
+  }
+  function fadeEvent() { setDest(null); evSync(); }
 
   // ---------- Meteo ----------
   const isWet = () => W.kind === 'pioggia' || W.kind === 'temporale' || W.kind === 'neve';
@@ -1966,7 +2142,7 @@
       if (e.kind === 'struct') {
         const sd = STRUCTS[e.type];
         if (sd.floor || (sd.wall && e.type !== 'porta' && e.ref.e && e.ref.hp >= wallMax(e.ref))) continue;
-        score -= 6;
+        score -= sd.event ? 20 : 6;
       }
       if (score < bs) { bs = score; best = e; }
     }
@@ -1979,6 +2155,7 @@
     if (e.kind === 'animal') return d.catchable && has('corda', ropes(d)) ? `🪢 Cattura · ${d.name}${ropes(d) > 1 ? ` (${ropes(d)} corde)` : ''}` : `⚔️ Attacca · ${d.name}`;
     if (e.ref && e.ref.out) return `🔥 Riaccendi · ${d.name}`;
     if (e.type === 'porta' && e.ref.e && e.ref.hp >= wallMax(e.ref)) return e.ref.open ? '🚪 Chiudi la porta' : '🚪 Spalanca la porta';
+    if (d.event) return EVENTS[d.event].verb;
     if (d.wall) return e.ref.hp < wallMax(e.ref) ? `🔨 Ripara · ${d.name}` : `${d.icon} ${d.name}`;
     switch (e.type) {
       case 'tenda': return isNight() ? '😴 Dormi' : '😴 Riposa';
@@ -2053,6 +2230,8 @@
     $('#act2').hidden = !fishEnt;
     if (!$('#sheet').hidden && $('#sheet').dataset.tab === 'craft') refreshCraftNeeds();
     checkQuests();
+    checkDaily();
+    evSync();
     tutorialTick();
     merchantTick();
     if (placing) refreshPlace();
@@ -2063,13 +2242,14 @@
     const sh = $('#sheet');
     if (sh.hidden || sh.dataset.tab !== tab) $('#sheet .body').scrollTop = 0;
     sh.hidden = false;
+    document.body.classList.add('sheeton');
     sh.dataset.tab = tab;
     for (const b of document.querySelectorAll('#sheet .tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
     $('#sheet .tabs [data-tab=chest]').hidden = tab !== 'chest';
     if (tab !== 'skill') delete $('#sheet .body').dataset.scrolled;
     renderSheet();
   }
-  function closeSheet() { $('#sheet').hidden = true; }
+  function closeSheet() { $('#sheet').hidden = true; document.body.classList.remove('sheeton'); }
   function costHtml(cost) {
     return Object.entries(cost).map(([k, n]) =>
       `<span class="${has(k, n) ? 'ok' : 'no'}">${itemArt(k)} ${n} <small>(hai ${count(k)})</small></span>`).join('');
@@ -2146,7 +2326,20 @@
       `<p class="note">Ogni spazio contiene fino a 20 materiali o 10 cibi. Danno in attacco: ${weaponDmg()} · Animali abbattuti: ${S.stats.kills}</p>`;
     } else if (tab === 'quest') {
       const act = activeQuests().map(q => q.id);
-      body.innerHTML = '<p class="note">Completa le missioni per ottenere ricompense. Ne hai fino a 3 attive alla volta.</p>' +
+      const st = S.streak || { n: 1, best: 1 };
+      const nextGift = STREAK_GIFTS[Math.min(st.n + 1, STREAK_GIFTS.length) - 1].r;
+      const daily = S.daily && S.daily.day === S.day ? '<h3 class="dhead">☀️ Sfide di oggi <small>giorno ' + S.day + '</small></h3>' +
+        S.daily.list.map(x => {
+          const d = dailyDef(x.id), cur = dailyCur(x);
+          return `<div class="row quest daily ${x.done ? 'done' : ''}"><span class="ic">${x.done ? '✅' : '☀️'}</span><div class="mid"><b>${dailyText(x)}</b>` +
+            `<div class="cost"><span>${x.done ? 'Fatta' : `${cur}/${x.n}`}</span><span>Premio: ${itemsText(d.r)} · ✨ ${SKILLS[d.sk].icon}</span></div>` +
+            (x.done ? '' : `<i class="qbar"><b style="width:${100 * cur / x.n}%"></b></i>`) + '</div></div>';
+        }).join('') +
+        `<p class="note">${S.daily.bonus ? '🎁 Premio extra già preso: nuove sfide all\'alba.' : `Completale tutte e 3 per un premio extra: ${itemsText(DAILY_BONUS)}`}</p>` +
+        `<div class="streak">🔥 <b>${st.n} ${st.n === 1 ? 'giorno' : 'giorni'} di fila</b><span>Torna domani: ${itemsText(nextGift)} · record ${st.best || st.n}</span></div>` +
+        (evLive() ? `<button class="wide evgo">${EVENTS[S.ev.kind].icon} Vai a: ${EVENTS[S.ev.kind].name} (${Math.round(dist(S.ev, S.pos))} m)</button>` : '') +
+        '<h3 class="dhead">📜 Missioni</h3>' : '';
+      body.innerHTML = daily + '<p class="note">Completa le missioni per ottenere ricompense. Ne hai fino a 3 attive alla volta.</p>' +
         QUESTS.map(q => {
           const done = S.q.done.includes(q.id), on = act.includes(q.id);
           if (!done && !on) return '';
@@ -2287,6 +2480,7 @@
       const b = ev.target.closest('button');
       if (!b) return;
       if (b.dataset.tab) openSheet(b.dataset.tab);
+      else if (b.classList.contains('evgo')) { closeSheet(); evGo(); }
       else if (b.dataset.use) useItem(b.dataset.use);
       else if (b.dataset.craft) craft(RECIPES.find(r => r.id === b.dataset.craft));
       else if (b.dataset.build) build(b.dataset.build);
@@ -2741,7 +2935,7 @@
 
   // ---- diario dell'esploratore ----
   function diaryName(k) {
-    const d = ANIMALS[k] || NODES[k] || (CROPS[k] && { name: CROPS[k].name, icon: CROPS[k].icon }) || ITEMS[k];
+    const d = ANIMALS[k] || NODES[k] || (k.startsWith('ev_') && EVENTS[k.slice(3)]) || (CROPS[k] && { name: CROPS[k].name, icon: CROPS[k].icon }) || ITEMS[k];
     return d ? { name: d.name, icon: d.icon } : { name: k, icon: '❔' };
   }
   function diaryAdd(k) {
@@ -3122,6 +3316,7 @@
     addEventListener('pointerdown', () => SFX.unlock(), { passive: true });
     addEventListener('keydown', () => SFX.unlock());
     $('#quest').onclick = () => openSheet('quest');
+    $('#evchip').onclick = evGo;
     $('#clock').onclick = () => running && weatherInfo();
     $('#menuBtn').onclick = () => running && openMenu();
     $('#mapBtn').onclick = () => running && openWorldMap();
@@ -3149,6 +3344,6 @@
   boot();
 
   // per i test
-  window.__shg = { spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get gl() { return glLayer && glLayer.getMaplibreMap(); }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get gl() { return glLayer && glLayer.getMaplibreMap(); }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

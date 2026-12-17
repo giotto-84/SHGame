@@ -156,7 +156,7 @@ body:not(.playing) #player, body:not(.playing) #hud, body:not(.playing) #control
 #progress b { display: block; height: 100%; width: 0; background: var(--leaf); }
 
 #toasts {
-  position: fixed; top: calc(var(--safe-t) + 146px); left: 0; right: 0; z-index: 800;
+  position: fixed; top: calc(var(--safe-t) + 192px); left: 0; right: 0; z-index: 800;
   display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
 }
 .toast {
@@ -276,7 +276,16 @@ body.gps #controls { max-width: calc(100vw - 24px); }
   padding: 6px 12px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.2);
   display: flex; gap: 8px; align-items: center;
 }
-#quest[hidden] { display: none; }
+#quest[hidden], #evchip[hidden] { display: none; }
+#evchip {
+  flex-basis: 100%; max-width: 480px; min-height: 34px; text-align: left;
+  background: rgba(122,74,30,.92); color: #fff; font-size: 13px; font-weight: 600;
+  padding: 5px 12px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.2);
+  display: flex; gap: 8px; align-items: center; animation: evpulse 2.4s ease-in-out infinite;
+}
+#evchip span { margin-left: auto; color: #ffe2b8; white-space: nowrap; }
+@keyframes evpulse { 50% { box-shadow: 0 0 0 4px rgba(255,190,90,.45); } }
+#quest em { font-style: normal; background: rgba(255,255,255,.16); border-radius: 8px; padding: 1px 6px; font-size: 12px; white-space: nowrap; }
 #quest span { margin-left: auto; color: #cfe8b8; white-space: nowrap; }
 .toast.quest { background: rgba(79,122,74,.97); }
 .cap { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
@@ -602,3 +611,11 @@ path.gwall.pass { animation: doorpass .6s; }
 @keyframes doorpass { 50% { opacity: .2; } }
 path.gghost { animation: blink 1.2s infinite; }
 .ghost.gridded span { opacity: .45; transform: scale(.6); }
+
+/* ---- sfide del giorno ---- */
+.dhead { font-size: 15px; margin: 6px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+.dhead small { font-weight: 500; opacity: .6; font-size: 12px; }
+.row.quest.daily { border-left: 4px solid #e2a63b; }
+.streak { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(226,166,59,.15); border-radius: 12px; padding: 8px 12px; margin: 4px 0 10px; font-size: 14px; }
+.streak span { font-size: 12px; opacity: .8; margin-left: auto; }
+body.sheeton #toasts { top: auto; bottom: calc(var(--safe-b, 0px) + 24px); }

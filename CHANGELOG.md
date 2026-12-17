@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.12.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.13.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,15 @@ Versione attuale: **0.12.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.13.0 · Ogni giorno qualcosa di nuovo
+
+- Sfide del giorno: 3 obiettivi nuovi a ogni alba, adatti a quello che sai già fare. Completale tutte per un premio extra 🎁
+- Evento del giorno sulla mappa: carico perduto 📦, viandante affamato 🧙, alveare 🍯 o meteorite ☄️ di notte. Tocca il segnale arancione e il personaggio ci va da solo
+- Giorni di fila 🔥: ogni giorno che torni a giocare ricevi un regalo, sempre più grande fino al 7° giorno
+- Finite le missioni, in alto compare la prossima sfida del giorno
+- Nuovo cibo: miele 🍯. Nuova sezione del diario: Eventi
+- Avvisi più ordinati: massimo due alla volta, e col pannello aperto scendono in basso
 
 ## 0.12.0 · Casa vera
 
