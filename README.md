@@ -1,4 +1,4 @@
-# SHGame — sopravvivenza sulla mappa reale (beta 0.11.1)
+# SHGame — sopravvivenza sulla mappa reale (beta 0.12.0)
 
 Novità e piano verso la 1.0: vedi [CHANGELOG.md](CHANGELOG.md).
 

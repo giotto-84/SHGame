@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.11.1 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.12.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,15 @@ Versione attuale: **0.11.1 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.12.0 · Casa vera
+
+- Pavimento a griglia: quadrati di 16 m che si agganciano tra loro e formano le stanze
+- Muri e porte vicino al pavimento si attaccano da soli ai lati ancora aperti
+- Casa riconosciuta: pavimento chiuso su tutti i lati con almeno una porta. Dentro niente freddo né pioggia, guarisci e riposi il doppio, i fuochi non si spengono
+- Porta vera: tu passi, gli animali no. Toccala per spalancarla o chiuderla
+- Non si passa più attraverso i muri; a porte chiuse i lupi devono abbattere un muro per entrare
+- Nuova missione: costruisci una casa 🏠
 
 ## 0.11.1 · Correzioni
 

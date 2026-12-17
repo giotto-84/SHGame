@@ -317,8 +317,8 @@ const STRUCTS = {
   stalla:  { name: 'Stalla', icon: '🐄', cost: { legno: 16, fibra: 8, pietra: 4 }, desc: 'Metti mucche e pecore catturate (max 4): latte e lana.' },
   letto:   { name: 'Letto', icon: '🛏️', cost: { legno: 8, pelle: 4, fibra: 10 }, desc: 'Dormi meglio che in tenda (+50 salute). Rinasci qui.' },
   armadio: { name: 'Armadio', icon: '🗄️', cost: { legno: 14 }, store: 16, desc: 'Conserva oggetti (16 spazi); il cibo dura il doppio.' },
-  pavimento: { name: 'Pavimento', icon: '🟫', cost: { legno: 4 }, floor: true, desc: 'Per la tua casa. Sopra un pavimento dormi meglio.' },
-  porta:   { name: 'Porta', icon: '🚪', cost: { legno: 6, lingotto: 1 }, hp: 160, wall: true, repair: { legno: 2 }, desc: 'Un muro robusto con la porta: chiude la casa.' },
+  pavimento: { name: 'Pavimento', icon: '🟫', cost: { legno: 4 }, floor: true, desc: 'Quadrati di 16 m che si agganciano tra loro. Chiudi i lati con muri e una porta: diventa una casa.' },
+  porta:   { name: 'Porta', icon: '🚪', cost: { legno: 6, lingotto: 1 }, hp: 160, wall: true, repair: { legno: 2 }, desc: 'Sul bordo del pavimento. Tu passi, gli animali no; toccala per spalancarla o chiuderla.' },
   torcia:  { name: 'Torcia', icon: '🕯️', cost: { legno: 2, fibra: 1 }, desc: 'Un po\' di luce nella notte.' },
   recinto: { name: 'Recinto', icon: '🚧', cost: { legno: 3 }, desc: 'Decorazione per il tuo accampamento.' },
   // difese
@@ -396,6 +396,7 @@ const QUESTS = [
   { id: 'meraviglia', t: 'Visita un luogo famoso 🏆', n: 1, p: c => c.landmarks || 0, r: { oro: 1 } },
   { id: 'letto', t: 'Costruisci un letto e un pavimento', n: 2, p: c => Math.min(1, c.build.letto || 0) + Math.min(1, c.build.pavimento || 0), r: { lana: 3 } },
   { id: 'tingi', t: 'Tingi un vestito con una tintura', n: 1, p: c => c.dyed || 0, r: { tintaBlu: 1 } },
+  { id: 'casa', t: 'Costruisci una casa: pavimento chiuso da muri e una porta 🏠', n: 1, p: c => c.houses || 0, r: { lingotto: 2, lana: 2 } },
   { id: 'diario', t: 'Scopri 25 voci del diario 📖', n: 25, p: (c, S) => Object.keys(S.diary || {}).length, r: { cimelio: 1, oro: 1 } },
 ];
 
@@ -498,8 +499,16 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.11.1';
+const GAME_VERSION = '0.12.0';
 const CHANGELOG = [
+  { v: '0.12.0', t: 'Casa vera', items: [
+    'Pavimento a griglia: quadrati di 16 m che si agganciano tra loro e formano le stanze',
+    'Muri e porte vicino al pavimento si attaccano da soli ai lati ancora aperti',
+    'Casa riconosciuta: pavimento chiuso su tutti i lati con almeno una porta. Dentro niente freddo né pioggia, guarisci e riposi il doppio, i fuochi non si spengono',
+    'Porta vera: tu passi, gli animali no. Toccala per spalancarla o chiuderla',
+    'Non si passa più attraverso i muri; a porte chiuse i lupi devono abbattere un muro per entrare',
+    'Nuova missione: costruisci una casa 🏠',
+  ] },
   { v: '0.11.1', t: 'Correzioni', items: [
     'Risolto: toccando il mercante il gioco si bloccava',
     'Se capita un errore il gioco non si blocca più: avvisa e continua',

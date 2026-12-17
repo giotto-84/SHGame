@@ -594,3 +594,11 @@ body.lefty #controls { right: auto; left: 12px; align-items: flex-start; }
 .ptsbanner { display: block; width: 100%; margin: 0 0 10px; background: #e8a33a; color: #2b1d0e; font-weight: 800; text-align: left; box-shadow: 0 2px 8px rgba(232,163,58,.5); }
 #sheet.pts .tabs [data-tab=skill] { position: relative; }
 #sheet.pts .tabs [data-tab=skill]::after { content: ''; position: absolute; top: 4px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #e74c3c; border: 2px solid #fff; }
+
+/* casa: pavimenti e muri sulla griglia */
+path.floor { stroke-dasharray: none; }
+path.gwall { filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+path.gwall.pass { animation: doorpass .6s; }
+@keyframes doorpass { 50% { opacity: .2; } }
+path.gghost { animation: blink 1.2s infinite; }
+.ghost.gridded span { opacity: .45; transform: scale(.6); }
