@@ -1,0 +1,396 @@
+// Mondo in pixel art: texture del terreno per la mappa e sprite disegnati pixel per pixel.
+// Tutto generato qui dentro (niente immagini da scaricare), sempre uguale su ogni telefono.
+'use strict';
+const PIX = (() => {
+  // numeri casuali ripetibili
+  const rnd = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+
+  // ---------- texture del terreno ----------
+  // ogni texture: colore di base, variazioni, ciuffi e fiorellini
+  const T = {
+    grass:  { base: '#4b7a34', vary: ['#477431', '#4f8037', '#44702f'], tuft: ['#3a6328', '#5f9142'], tufts: 26, dots: ['#e6cf4a', '#9a7fd0', '#e9e6d2'], ndots: 5 },
+    forest: { base: '#3e6a2d', vary: ['#3a6429', '#426f30', '#375e27'], tuft: ['#2c5121', '#4f7f3a'], tufts: 36, dots: ['#7a5a3a'], ndots: 3 },
+    meadow: { base: '#558338', vary: ['#50803a', '#5a8a3c', '#4d7a33'], tuft: ['#416d2c', '#6c9d4a'], tufts: 30, dots: ['#e6cf4a', '#d8605a', '#f0ecd8', '#9a7fd0'], ndots: 10 },
+    farm:   { base: '#8f8a45', vary: ['#878241', '#97924a', '#7f7a3c'], rows: '#6f6a35', tuft: ['#a59f55'], tufts: 10, dots: [], ndots: 0 },
+    sand:   { base: '#d6c084', vary: ['#cfb97c', '#dcc78c', '#c9b276'], tuft: ['#bda56c'], tufts: 14, dots: ['#efe2b4'], ndots: 6 },
+    rock:   { base: '#8a877c', vary: ['#837f75', '#918e83', '#7c796f'], tuft: ['#6c6a62', '#a19e93'], tufts: 20, dots: [], ndots: 0 },
+    city:   { base: '#8a8270', vary: ['#857d6b', '#8f8775'], grid: '#776f5e', tuft: ['#5f8a42'], tufts: 6, dots: [], ndots: 0 },
+    build:  { base: '#7a5c45', vary: ['#755741', '#7f6149'], grid: '#634a37', tuft: [], tufts: 0, dots: [], ndots: 0 },
+    water:  { base: '#3f7fb2', vary: ['#3c7aad', '#4283b6'], wave: ['#6aa7d4', '#2f6b9c'], tuft: [], tufts: 0, dots: [], ndots: 0 },
+    wet:    { base: '#4d7a4a', vary: ['#4a764a', '#47704a'], tuft: ['#3a6339', '#6a9a5a'], tufts: 24, dots: ['#6aa7d4'], ndots: 8 },
+  };
+  // le stagioni cambiano i colori
+  const SEASON = {
+    primavera: {},
+    estate: { grass: { base: '#58823a', vary: ['#547d37', '#5d873d', '#4f7833'] }, meadow: { base: '#66893c', vary: ['#618439', '#6b8e40', '#5c7f36'] } },
+    autunno: {
+      grass: { base: '#6c7a36', vary: ['#677433', '#727f3a', '#626f31'], tuft: ['#55602a', '#8a8f45'], dots: ['#c8702e', '#e0a43a', '#a84a2a'] },
+      forest: { base: '#6a5a2c', vary: ['#635428', '#715f30', '#5c4e25'], tuft: ['#4c4020', '#a2702e'], dots: ['#c8702e', '#a84a2a'] },
+      meadow: { base: '#77803a', vary: ['#717a37', '#7d863e', '#6b7434'], dots: ['#c8702e', '#e0a43a'] },
+    },
+    inverno: {
+      grass: { base: '#dfe7ea', vary: ['#d8e1e5', '#e6edf0', '#d2dbe0'], tuft: ['#b9c7cf', '#f4f8fa'], dots: ['#9fb0ba'], ndots: 4 },
+      forest: { base: '#c9d6d6', vary: ['#c1cfd0', '#d2dede', '#b9c8c9'], tuft: ['#5f7f63', '#e8eff0'], dots: ['#4a6b4e'] },
+      meadow: { base: '#e4ebee', vary: ['#dde5e9', '#eaf0f2'], tuft: ['#c2cfd6', '#f6f9fa'], dots: [] },
+      farm: { base: '#d9dfde', vary: ['#d2d9d8', '#e0e5e4'], rows: '#bcc5c6', tuft: [] },
+      water: { base: '#5a8db5', vary: ['#5788b0', '#5d91b9'], wave: ['#a9cbe4', '#4a7ba3'] },
+    },
+  };
+  const SIZE = 48;   // pixel di gioco per lato della texture
+  function texPixels(kind, season) {
+    const d = { ...T[kind], ...((SEASON[season] || {})[kind] || {}) };
+    const px = Array.from({ length: SIZE * SIZE }, () => d.base);
+    const r = rnd(kind.length * 977 + (season || '').length * 131);
+    const set = (x, y, c) => { if (c) px[((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)] = c; };
+    // macchie di colore leggermente diverso
+    for (let i = 0; i < SIZE * SIZE * 0.22; i++) set(Math.floor(r() * SIZE), Math.floor(r() * SIZE), d.vary[Math.floor(r() * d.vary.length)]);
+    for (let i = 0; i < 10; i++) {
+      const cx = r() * SIZE, cy = r() * SIZE, rr = 2 + r() * 4, c = d.vary[Math.floor(r() * d.vary.length)];
+      for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) if (x * x + y * y < rr * rr && r() < 0.7) set(Math.floor(cx + x), Math.floor(cy + y), c);
+    }
+    if (d.rows) for (let y = 0; y < SIZE; y += 4) for (let x = 0; x < SIZE; x++) if (r() < 0.85) set(x, y, d.rows);
+    if (d.grid) {
+      for (let y = 0; y < SIZE; y += 8) for (let x = 0; x < SIZE; x++) set(x, y, d.grid);
+      for (let y = 0; y < SIZE; y++) for (let x = (Math.floor(y / 8) % 2) * 6; x < SIZE; x += 12) set(x, y, d.grid);
+    }
+    if (d.wave) for (let i = 0; i < 18; i++) {
+      const x = Math.floor(r() * SIZE), y = Math.floor(r() * SIZE), l = 2 + Math.floor(r() * 4);
+      for (let k = 0; k < l; k++) set(x + k, y, d.wave[0]);
+      for (let k = 1; k < l - 1; k++) set(x + k, y + 1, d.wave[1]);
+    }
+    // ciuffi d'erba: due o tre fili verticali, scuri alla base e chiari in cima
+    for (let i = 0; i < (d.tuft.length ? d.tufts : 0); i++) {
+      const x = Math.floor(r() * SIZE), y = Math.floor(r() * SIZE), dk = d.tuft[0], lt = d.tuft[1] || d.tuft[0];
+      set(x, y, dk); set(x, y - 1, dk); set(x + 2, y, dk); set(x + 2, y - 1, lt);
+      if (r() < 0.6) { set(x + 1, y, dk); set(x + 1, y - 1, dk); set(x + 1, y - 2, lt); }
+      if (r() < 0.4) { set(x - 1, y - 1, lt); }
+    }
+    // fiorellini e sassolini
+    for (let i = 0; i < (d.ndots || 0) && d.dots.length; i++) set(Math.floor(r() * SIZE), Math.floor(r() * SIZE), d.dots[Math.floor(r() * d.dots.length)]);
+    return px;
+  }
+  // immagine RGBA per MapLibre: ogni pixel di gioco diventa un quadrato di `s` pixel veri
+  function texture(kind, season, s) {
+    const px = texPixels(kind, season), W = SIZE * s, data = new Uint8Array(W * W * 4);
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const c = hex(px[Math.floor(y / s) * SIZE + Math.floor(x / s)]), o = (y * W + x) * 4;
+      data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
+    }
+    return { width: W, height: W, data };
+  }
+  // carica nella mappa le texture che lo stile chiede (nomi tipo "px-grass-inverno")
+  const dpr = () => Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+  function addTex(gl, id) {
+    const m = /^px-([a-z]+)-([a-z]+)$/.exec(id);
+    if (!m || !T[m[1]] || gl.hasImage(id)) return;
+    gl.addImage(id, texture(m[1], m[2], dpr() * 2), { pixelRatio: dpr() });
+  }
+  // tutte le texture di una stagione, prima che la mappa le chieda (lo sfondo non le chiede da solo)
+  function preload(gl, season) {
+    for (const k in T) addTex(gl, `px-${k}-${season}`);
+  }
+  function attach(gl, season) {
+    gl.on('styleimagemissing', ev => addTex(gl, ev.id));
+    const pre = () => { try { preload(gl, gl.__pxSeason || season); } catch (e) { /* stile non ancora pronto */ } };
+    gl.__pxSeason = season;
+    gl.on('styledata', pre);
+    pre();
+  }
+  const base = (kind, season) => ({ ...T[kind], ...((SEASON[season] || {})[kind] || {}) }).base;
+  // texture come immagine CSS (per la mappa a immagini e le anteprime)
+  function cssTexture(kind, season) {
+    const px = texPixels(kind, season), c = document.createElement('canvas');
+    c.width = c.height = SIZE;
+    const g = c.getContext('2d');
+    px.forEach((col, i) => { g.fillStyle = col; g.fillRect(i % SIZE, Math.floor(i / SIZE), 1, 1); });
+    return c.toDataURL();
+  }
+
+  // ---------- sprite ----------
+  // una griglia di colori diventa un SVG di rettangoli (le righe uguali si uniscono)
+  function toSvg(g, cls = '', extra = '') {
+    const H = g.length, W = g[0].length;
+    let out = '';
+    for (let y = 0; y < H; y++) {
+      let x = 0;
+      while (x < W) {
+        const c = g[y][x];
+        if (!c) { x++; continue; }
+        let e = x + 1;
+        while (e < W && g[y][e] === c) e++;
+        out += `<rect x="${x}" y="${y}" width="${e - x}" height="1" fill="${c}"/>`;
+        x = e;
+      }
+    }
+    return `<svg class="art pix ${cls}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" aria-hidden="true">${out}${extra}</svg>`;
+  }
+  const grid = (w, h) => Array.from({ length: h }, () => Array(w).fill(null));
+  const put = (g, x, y, c) => { if (y >= 0 && y < g.length && x >= 0 && x < g[0].length) g[y][x] = c; };
+  // bordo scuro attorno a tutto quello che è disegnato
+  function outline(g, c) {
+    const H = g.length, W = g[0].length, add = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (g[y][x]) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g[y + dy] && g[y + dy][x + dx] && g[y + dy][x + dx] !== SH)) add.push([x, y]);
+    }
+    for (const [x, y] of add) g[y][x] = c;
+  }
+  const SH = 'rgba(0,0,0,.28)';
+  function shadow(g, cx, cy, rx) {
+    for (let x = Math.round(cx - rx); x <= Math.round(cx + rx); x++) { put(g, x, cy, SH); if (Math.abs(x - cx) < rx - 1) put(g, x, cy - 1, SH); }
+  }
+  // macchia tonda con luce da in alto a destra: scuro, medio, chiaro (con un po' di "dithering")
+  function blob(g, cx, cy, r, [dk, md, lt], seed = 1) {
+    const rr = rnd(seed);
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+      if (dx * dx + dy * dy > r * r) continue;
+      const l = (dx * 0.6 - dy * 0.8) / r + (rr() - 0.5) * 0.35;
+      put(g, x, y, l > 0.35 ? lt : l < -0.35 ? dk : md);
+    }
+  }
+  const K = '#1f2a1c';   // contorno
+
+  const S = {};
+  // abete a tre piani, come nel bosco
+  S.pino = () => {
+    const g = grid(16, 22), dk = '#24452a', md = '#2f5a34', lt = '#477a45', hl = '#5f9152';
+    shadow(g, 8, 21, 5);
+    for (let y = 17; y <= 20; y++) { put(g, 7, y, '#5a3b22'); put(g, 8, y, '#7a5233'); }
+    const tiers = [[1, 6, 1, 3], [5, 11, 2, 5], [9, 17, 3, 7]];
+    for (const [y0, y1, r0, r1] of tiers) for (let y = y0; y <= y1; y++) {
+      const r = Math.round(r0 + (r1 - r0) * (y - y0) / (y1 - y0));
+      for (let x = 8 - r; x < 8 + r; x++) {
+        const side = (x - 8 + 0.5) / r, edge = y === y1;
+        put(g, x, y, edge ? dk : side > 0.35 ? lt : side < -0.4 ? dk : md);
+      }
+      put(g, 8 + Math.max(0, r - 2), y0 + 1, hl);
+    }
+    put(g, 7, 0, md); put(g, 8, 0, lt);
+    outline(g, K);
+    return g;
+  };
+  // albero tondo (latifoglia)
+  S.albero = () => {
+    const g = grid(18, 20), c = ['#2f5a2c', '#3f7a38', '#5f9a4a'];
+    shadow(g, 9, 19, 6);
+    for (let y = 12; y <= 18; y++) { put(g, 8, y, '#5a3b22'); put(g, 9, y, '#7a5233'); }
+    put(g, 7, 18, '#5a3b22'); put(g, 10, 18, '#7a5233');
+    blob(g, 5.5, 9.5, 4.2, c, 3); blob(g, 12.5, 9.5, 4.2, c, 5); blob(g, 9, 6, 5.6, c, 7);
+    put(g, 11, 3, '#7fb45c'); put(g, 12, 4, '#7fb45c');
+    outline(g, K);
+    return g;
+  };
+  // cespuglio di bacche
+  S.cespuglio = (berries = true) => {
+    const g = grid(16, 14), c = ['#2c5228', '#3c6e34', '#56904a'];
+    shadow(g, 8, 13, 6);
+    blob(g, 4.5, 9, 3.6, c, 2); blob(g, 11.5, 9, 3.6, c, 4); blob(g, 8, 6.5, 4.6, c, 6);
+    if (berries) for (const [x, y] of [[5, 6], [9, 4], [11, 8], [7, 9], [3, 10], [12, 11]]) { put(g, x, y, '#5a63d8'); put(g, x + 1, y, '#3a3f9a'); }
+    outline(g, K);
+    return g;
+  };
+  // ciuffo d'erba alta
+  S.erba = () => {
+    const g = grid(14, 14), dk = '#3d6a2c', md = '#5a9140', lt = '#7fb85a';
+    shadow(g, 7, 13, 5);
+    const blades = [[3, 7, dk], [5, 3, md], [7, 1, lt], [9, 4, md], [11, 7, dk], [6, 6, dk], [8, 5, dk]];
+    for (const [x, top, col] of blades) for (let y = top; y <= 12; y++) put(g, x + (y < top + 2 && x < 7 ? -1 : y < top + 2 && x > 7 ? 1 : 0), y, col);
+    outline(g, K);
+    return g;
+  };
+  // erbe medicinali: ciuffo con fiorellini bianchi
+  S.erbe = () => {
+    const g = S.erba();
+    for (const [x, y] of [[4, 4], [8, 2], [10, 5]]) { put(g, x, y, '#f4f1e2'); put(g, x, y - 1, '#e6cf4a'); }
+    return g;
+  };
+  // roccia (e vena di ferro)
+  S.roccia = (ore) => {
+    const g = grid(16, 13), c = ['#5f625f', '#868a86', '#aeb2ad'];
+    shadow(g, 8, 12, 7);
+    blob(g, 6, 8, 4.6, c, 9); blob(g, 10.5, 8.5, 4, c, 11); blob(g, 8.5, 6, 3.8, c, 13);
+    for (let x = 2; x < 15; x++) if (g[11] && g[11][x] && g[11][x] !== SH) g[11][x] = '#5f625f';
+    if (ore) for (const [x, y] of [[5, 7], [9, 5], [11, 9], [7, 10]]) { put(g, x, y, '#d07a3a'); put(g, x + 1, y, '#9a4e22'); }
+    outline(g, K);
+    return g;
+  };
+  S.ferro = () => S.roccia(true);
+  // falò: tronchi incrociati, pietre e fiamma che si muove
+  S.falo = () => {
+    const g = grid(16, 14);
+    shadow(g, 8, 13, 6);
+    for (let i = 0; i < 10; i++) { put(g, 3 + i, 11 - Math.floor(i / 4), '#7a5233'); put(g, 12 - i, 11 - Math.floor(i / 4), '#5a3b22'); }
+    for (const x of [2, 5, 10, 13]) { put(g, x, 12, '#868a86'); put(g, x + 1, 12, '#5f625f'); }
+    outline(g, K);
+    return g;
+  };
+  const flame = (x0, y0) => `<g class="flame">` + [
+    [3, 0, '#f08a2c'], [2, 1, '#f08a2c'], [3, 1, '#ffd34d'], [4, 1, '#f08a2c'], [1, 2, '#e8602a'], [2, 2, '#f08a2c'], [3, 2, '#ffd34d'], [4, 2, '#ffd34d'], [5, 2, '#f08a2c'],
+    [1, 3, '#e8602a'], [2, 3, '#ffd34d'], [3, 3, '#fff2a8'], [4, 3, '#ffd34d'], [5, 3, '#e8602a'], [2, 4, '#e8602a'], [3, 4, '#f08a2c'], [4, 4, '#e8602a'], [4, 0, '#ffd34d'],
+  ].map(([x, y, c]) => `<rect x="${x0 + x}" y="${y0 + y}" width="1" height="1" fill="${c}"/>`).join('') + '</g>';
+  // tettoia di legno, come nell'esempio
+  S.tettoia = () => {
+    const g = grid(18, 16), a = '#b8875a', b = '#9a6a3e', c = '#7a5233';
+    shadow(g, 9, 15, 8);
+    for (let y = 2; y <= 6; y++) for (let x = 1 + (6 - y > 2 ? 1 : 0); x < 17 - (6 - y > 2 ? 1 : 0); x++) put(g, x, y, (x + y) % 3 === 0 ? b : y === 6 ? c : a);
+    for (let x = 2; x < 16; x += 3) put(g, x, 3, c);
+    for (let y = 7; y <= 14; y++) { put(g, 3, y, c); put(g, 14, y, c); put(g, 4, y, b); }
+    outline(g, K);
+    return g;
+  };
+  // tenda
+  S.tenda = () => {
+    const g = grid(18, 16), lt = '#6e9a52', md = '#557f40', dk = '#3d6230';
+    shadow(g, 9, 15, 8);
+    for (let y = 2; y <= 14; y++) {
+      const r = Math.round((y - 2) * 0.62) + 1;
+      for (let x = 9 - r; x < 9 + r; x++) put(g, x, y, x < 9 ? md : lt);
+      if (y > 8) for (let x = 8; x < 10 + Math.round((y - 8) * 0.25); x++) put(g, x, y, '#2a3a22');
+    }
+    put(g, 8, 1, '#7a5233'); put(g, 9, 0, '#7a5233');
+    for (let x = 2; x < 16; x++) if (g[14][x] && g[14][x] !== '#2a3a22') g[14][x] = dk;
+    outline(g, K);
+    return g;
+  };
+  // animali principali
+  S.coniglio = () => {
+    const g = grid(14, 12), w = '#efe9df', s = '#cfc6b8';
+    shadow(g, 7, 11, 5);
+    for (let y = 6; y <= 10; y++) for (let x = 5; x <= 11; x++) put(g, x, y, y > 8 ? s : w);
+    for (let y = 4; y <= 7; y++) for (let x = 2; x <= 5; x++) put(g, x, y, w);
+    for (let y = 0; y <= 3; y++) { put(g, 3, y, w); put(g, 5, y + 1, s); }
+    put(g, 12, 7, '#fff'); put(g, 3, 5, K);
+    outline(g, K);
+    return g;
+  };
+  const quad = (col, dark, w = 16, head = true) => {
+    const g = grid(w, 13);
+    shadow(g, 8, 12, 6);
+    for (let y = 5; y <= 8; y++) for (let x = 4; x <= 12; x++) put(g, x, y, y === 8 ? dark : col);
+    for (const x of [5, 7, 10, 12]) for (let y = 9; y <= 11; y++) put(g, x, y, dark);
+    if (head) for (let y = 3; y <= 6; y++) for (let x = 1; x <= 4; x++) put(g, x, y, col);
+    return g;
+  };
+  S.lupo = () => {
+    const c = '#8e959c', d = '#666d74', g = quad(c, d);
+    put(g, 1, 2, c); put(g, 3, 2, c); put(g, 2, 4, '#ffcf4a'); put(g, 0, 5, d);
+    for (let i = 0; i < 3; i++) put(g, 13 + i, 5 - i, c);
+    outline(g, K);
+    return g;
+  };
+  S.cervo = () => {
+    const c = '#a8703f', d = '#7d5230', g = quad(c, d);
+    for (const [x, y] of [[1, 1], [0, 0], [3, 1], [4, 0], [2, 2]]) put(g, x, y, '#6b4a2a');
+    put(g, 2, 4, K); put(g, 13, 5, '#f3ead8');
+    outline(g, K);
+    return g;
+  };
+  S.cinghiale = () => {
+    const c = '#5c4130', d = '#3e2b20', g = quad(c, d);
+    for (let x = 5; x <= 11; x++) put(g, x, 4, d);
+    put(g, 2, 4, '#fff'); put(g, 0, 6, '#f3ead8');
+    outline(g, K);
+    return g;
+  };
+
+  // ---------- personaggio ----------
+  // look e vestiti come nell'editor, in versione pixel (16x20)
+  function player(eq = {}, o = {}) {
+    const L = cleanLook(o.look), dye = o.dye || {};
+    const skin = LOOK.skin[L.skin], hc = LOOK.hairC[L.hairC], shirt = LOOK.shirt[L.shirt], pants = LOOK.pants[L.pants];
+    const col = (k, def) => (k && dye[k]) || def;
+    const torso = col(eq.corpo, { giubba: '#8a5a35', armatura: '#b9c0c6', mantello: shirt, maglione: '#b8452f' }[eq.corpo] || shirt);
+    const shoe = col(eq.piedi, { stivali: '#6b4527', sandali: '#c9a46a', stivaliMonte: '#4a3a2a' }[eq.piedi] || '#4a3426');
+    const g = grid(16, 20);
+    const box = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(g, x, y, c); };
+    if (!o.swim) shadow(g, 8, 19, 4);
+    if (eq.corpo === 'mantello') box(5, 8, 10, 15, shade(col('mantello', '#6b4527'), 0.8));
+    if (eq.zaino) box(3, 8, 5, 13, eq.zaino === 'zainoGrande' ? '#5e8a4a' : '#a8703f');
+    // testa
+    box(6, 2, 10, 6, skin);
+    put(g, 9, 4, LOOK.eyes[L.eyes]);
+    // capelli
+    const hat = { cappello: '#e2c46a', cappuccio: '#7a5233', berretto: '#2f6f8f', cappelloEsp: '#c8b27a', elmo: '#b9c0c6' }[eq.testa];
+    if (hat) {
+      const h = col(eq.testa, hat);
+      box(6, 1, 10, 2, h);
+      if (eq.testa === 'cappello' || eq.testa === 'cappelloEsp') box(4, 2, 12, 2, shade(h, 0.85));
+      if (eq.testa === 'cappuccio') { box(5, 2, 5, 7, h); box(6, 2, 7, 3, h); }
+      if (eq.testa === 'berretto') put(g, 8, 0, '#f3ead8');
+    } else if (L.hair !== 5) {
+      box(6, 1, 10, 2, hc); box(6, 3, 6, 4, hc);
+      if (L.hair === 1) box(5, 2, 6, 7, hc);
+      if (L.hair === 2) { box(5, 3, 5, 5, hc); put(g, 4, 5, hc); }
+      if (L.hair === 3) { box(5, 1, 11, 1, hc); box(5, 2, 5, 4, hc); }
+      if (L.hair === 4) { box(7, 0, 9, 0, hc); }
+    }
+    if (L.beard === 3) box(7, 5, 10, 6, hc); else if (L.beard === 2) put(g, 9, 6, hc); else if (L.beard === 1) box(8, 5, 10, 5, hc);
+    // corpo
+    box(5, 7, 10, 12, torso);
+    box(5, 12, 10, 12, '#5a3a24');
+    if (eq.corpo === 'armatura') box(5, 9, 10, 9, '#7d868e');
+    if (eq.cintura === 'borraccia') box(5, 12, 6, 13, '#a8703f');
+    // braccio e arma
+    const w = eq.arma;
+    if (w) {
+      const tip = { lancia: '#9aa1a6', spadaFerro: '#c9ced3', asciaFerro: '#c9ced3', picconeFerro: '#c9ced3' }[w] || '#9aa1a6';
+      const shaft = w === 'spadaFerro' ? tip : '#8a5a35';
+      const len = w === 'lancia' ? 9 : 6;
+      for (let i = 0; i < len; i++) put(g, 12 + Math.floor(i / 3), 11 - i, shaft);
+      const tx = 12 + Math.floor((len - 1) / 3), ty = 12 - len;
+      put(g, tx, ty, tip); put(g, tx + 1, ty, tip);
+      if (w.startsWith('ascia')) { put(g, tx + 1, ty + 1, tip); put(g, tx - 1, ty, tip); }
+      if (w.startsWith('piccone')) { put(g, tx - 1, ty + 1, tip); put(g, tx + 2, ty + 1, tip); }
+    }
+    box(11, 8, 11, 11, shade(torso, 0.85)); put(g, 11, 12, skin);
+    // gambe (con classi per l'animazione della camminata)
+    const legs = !o.swim;
+    outline(g, K);
+    let extra = '';
+    if (legs) {
+      const leg = (x, cls) => `<g class="leg ${cls}"><rect x="${x}" y="13" width="2" height="4" fill="${pants}"/><rect x="${x}" y="17" width="2" height="1" fill="${shoe}"/>` +
+        `<rect x="${x - 1}" y="13" width="1" height="5" fill="${K}"/><rect x="${x + 2}" y="13" width="1" height="5" fill="${K}"/><rect x="${x}" y="18" width="2" height="1" fill="${K}"/></g>`;
+      extra = leg(5, 'l') + leg(9, 'r');
+    } else {
+      extra = '<rect x="0" y="13" width="16" height="7" fill="#3f7fb2" opacity=".85"/><rect x="2" y="13" width="3" height="1" fill="#a9cbe4"/><rect x="10" y="14" width="3" height="1" fill="#a9cbe4"/>';
+    }
+    if (o.raft) extra += `<rect x="1" y="18" width="14" height="2" fill="${o.raft === 'barca' ? '#8a5a35' : '#a06a3c'}"/>`;
+    return toSvg(g, 'pl', extra);
+  }
+
+  // colori delle chiome per stagione
+  const LEAF = { autunno: ['#7a3e1a', '#c0662a', '#e3a33c'] };
+  const SNOWY = ['pino', 'albero', 'cespuglio', 'tettoia', 'tenda', 'roccia', 'ferro'];
+  function seasonal(g, key, season) {
+    if (season === 'autunno' && key === 'albero') {
+      const map = { '#2f5a2c': LEAF.autunno[0], '#3f7a38': LEAF.autunno[1], '#5f9a4a': LEAF.autunno[2], '#7fb45c': '#f0c35a' };
+      for (const row of g) for (let x = 0; x < row.length; x++) if (map[row[x]]) row[x] = map[row[x]];
+    }
+    if (season === 'inverno' && SNOWY.includes(key)) {
+      // neve sopra: il primo pixel colorato di ogni colonna (e a volte il secondo) diventa bianco
+      for (let x = 0; x < g[0].length; x++) {
+        let n = 0;
+        for (let y = 0; y < g.length && n < 2; y++) {
+          const c = g[y][x];
+          if (!c || c === SH) continue;
+          if (c === K) { if (n === 0) continue; break; }
+          if (c === '#5a3b22' || c === '#7a5233') break;
+          g[y][x] = n ? '#d6e2e8' : '#f6fafc';
+          n++;
+          if ((x * 7) % 3 === 0) break;
+        }
+      }
+    }
+    return g;
+  }
+  const cache = {};
+  function sprite(key, season = 'primavera') {
+    if (!S[key]) return null;
+    const ck = key + season;
+    if (!cache[ck]) cache[ck] = toSvg(seasonal(S[key](), key, season), '', key === 'falo' ? flame(5, 3) : '');
+    return cache[ck];
+  }
+  return { texture, attach, preload, base, cssTexture, sprite, player, has: k => !!S[k] };
+})();

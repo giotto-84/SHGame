@@ -110,8 +110,9 @@
     s.diary = s.diary || {};
     s.dRew = s.dRew || [];
     s.dye = s.dye || {};
-    if (!s.opt.mapStyle) s.opt.mapStyle = s.opt.topo ? 'rilievi' : 'gioco';
+    if (!s.opt.mapStyle) s.opt.mapStyle = s.opt.topo ? 'rilievi' : 'pixel';
     if (!s.opt.mapV) { s.opt.mapV = 1; if (s.opt.mapStyle === 'natura') s.opt.mapStyle = 'gioco'; }
+    if (s.opt.mapV < 2) { s.opt.mapV = 2; if (s.opt.mapStyle === 'gioco') s.opt.mapStyle = 'pixel'; }
     for (const st of s.structs) {
       if (STRUCTS[st.type].store && !st.items) st.items = {};
       if (st.type === 'orto' && st.crop === undefined) st.crop = 'bacche';
@@ -237,6 +238,16 @@
     renderSheet();
   }
   // disegna il personaggio con quello che indossa (e l'attrezzo che sta usando)
+  // stile pixel (predefinito): sprite e personaggio in pixel art
+  const pixelOn = () => !S || !S.opt || S.opt.mapStyle === 'pixel';
+  const pArt = (eq, o) => pixelOn() ? PIX.player(eq, o) : playerArt(eq, o);
+  function applyPixel() {
+    document.body.classList.toggle('pixel', pixelOn());
+    for (const e of ents.values()) if (e.marker && !(e.ref && (e.ref.g || e.ref.e))) show(e, false);
+    playerKey = '';
+    refreshPlayer(true);
+    updateVisibility();
+  }
   function refreshPlayer(force) {
     if (!playerEl) return;
     const eq = { ...S.eq };
@@ -245,7 +256,7 @@
     const key = JSON.stringify(eq) + JSON.stringify(S.look) + JSON.stringify(S.dye) + swimming + raft;
     if (key === playerKey && !force) return;
     playerKey = key;
-    playerEl.querySelector('span').innerHTML = playerArt(eq, { swim: swimming, raft, look: S.look, dye: S.dye });
+    playerEl.querySelector('span').innerHTML = pArt(eq, { swim: swimming, raft, look: S.look, dye: S.dye });
   }
   // quanti pezzi di k entrano ancora in inv
   function roomFor(inv, cap, k) {
@@ -410,12 +421,14 @@
       return m;
     }
     const d = defOf(e);
-    const pic = art(e.type);
-    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}`;
-    const size = d.landmark ? 66 : e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46;
+    const px = pixelOn() && PIX.sprite(e.type, season);
+    const pic = px || art(e.type);
+    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}${px ? ' px' : ''}`;
+    const size = px ? (e.type === 'pino' || e.type === 'albero' ? 72 : e.kind === 'struct' ? 58 : 50)
+      : d.landmark ? 66 : e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46;
     const crop = e.type === 'orto' && e.ref.crop ? `<em class="crop">${CROPS[e.ref.crop].icon}</em>` : '';
     const m = L.marker([e.lat, e.lng], {
-      icon: L.divIcon({ className: cls, html: `<span>${pic || d.icon}</span>${crop}<i class="hp"><b></b></i>`, iconSize: [size, size], iconAnchor: [size / 2, size * 0.8] }),
+      icon: L.divIcon({ className: cls, html: `<span>${pic || d.icon}</span>${crop}<i class="hp"><b></b></i>`, iconSize: [size, size], iconAnchor: [size / 2, size * (px ? 0.94 : 0.8)] }),
       keyboard: false, riseOnHover: false, zIndexOffset: d.floor ? -2000 : 0,
     });
     m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); onEntityTap(e); });
@@ -2271,7 +2284,7 @@
       const spd = Math.round((Math.max(0.6, 1 + gear('speed')) * (P('maratoneta') ? 1.1 : 1) - 1) * 100);
       body.innerHTML = (S.pts > 0 ? `<button class="ptsbanner" data-tab="skill">⭐ Hai ${S.pts} punt${S.pts > 1 ? 'i' : 'o'} talento: usal${S.pts > 1 ? 'i' : 'o'} in Abilità ›</button>` : '') +
         `<div class="who"><b>${esc(S.name || 'Il tuo personaggio')}</b><button class="ghost" data-look="1">✏️ Personalizza</button></div><div class="doll"><div class="col">${['testa', 'corpo', 'cintura', 'piedi'].map(slotBtn).join('')}</div>` +
-        `<div class="fig">${playerArt(S.eq, { look: S.look, dye: S.dye })}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
+        `<div class="fig">${pArt(S.eq, { look: S.look, dye: S.dye })}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
         `<div class="stats4"><span>⚔️ Danno <b>${weaponDmg()}</b></span><span>🛡️ Difesa <b>${Math.round(armorCut() * 100 + (P('pelleDura') ? 15 : 0))}%</b></span>` +
         `<span>🔥 Calore <b>${gear('warm')}</b></span><span>👟 Velocità <b>${spd >= 0 ? '+' : ''}${spd}%</b></span></div>` +
         '<p class="note">Tocca un oggetto che indossi per toglierlo. Quello che indossi non occupa spazio nello zaino.</p>' +
@@ -2575,7 +2588,7 @@
       let r = others.get(o.id);
       if (!r) {
         const m = L.marker([o.lat, o.lng], {
-          icon: L.divIcon({ className: 'other', html: `<span>${playerArt(o.eq || {}, { look: o.look })}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
+          icon: L.divIcon({ className: 'other', html: `<span>${pArt(o.eq || {}, { look: o.look })}</span><b>${esc(o.nick)}</b>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
           keyboard: false,
         });
         m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); openPlayer(o.id); });
@@ -2588,7 +2601,7 @@
         if (k !== r.eqKey) {
           r.eqKey = k;
           const el = r.marker.getElement();
-          if (el) el.querySelector('span').innerHTML = playerArt(o.eq || {}, { look: o.look });
+          if (el) el.querySelector('span').innerHTML = pArt(o.eq || {}, { look: o.look });
         }
       }
       r.data = o;
@@ -2707,11 +2720,14 @@
     const sn = seasonOf(new Date(), S.pos.lat);
     if (sn !== season && running) toast(`${SEASONS[sn].icon} È arrivata la stagione: ${SEASONS[sn].name}`);
     if (sn !== season) {
-      if (glLayer) glLayer.getMaplibreMap().setStyle(MAPSTYLE.style(sn), { diff: true });
-      if (wmGl) wmGl.getMaplibreMap().setStyle(MAPSTYLE.style(sn), { diff: true });
+      for (const l of [glLayer, wmGl]) if (l) l.getMaplibreMap().__pxSeason = sn;
+      if (glLayer) glLayer.getMaplibreMap().setStyle(MAPSTYLE.style(sn, curStyle() === 'pixel'), { diff: true });
+      if (wmGl) wmGl.getMaplibreMap().setStyle(MAPSTYLE.style(sn, curStyle() === 'pixel'), { diff: true });
     }
+    const changed = season !== sn;
     season = sn;
     document.body.dataset.season = sn;
+    if (changed && pixelOn() && map) applyPixel();
   }
 
   // ---------- Effetti ----------
@@ -2870,7 +2886,7 @@
     $('#worldmap').hidden = false;
     if (!wmap) {
       wmap = L.map('wm', { zoomControl: true, attributionControl: true, minZoom: 3, maxZoom: 18 }).setView([S.pos.lat, S.pos.lng], 15);
-      if (glLayer) wmGl = L.maplibreGL({ style: MAPSTYLE.style(season), className: 'gioco', fadeDuration: 0 }).addTo(wmap);
+      if (glLayer) { wmGl = L.maplibreGL({ style: glStyle(), className: 'gioco', fadeDuration: 0 }).addTo(wmap); PIX.attach(wmGl.getMaplibreMap(), season); }
       else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(wmap);
       wmap.attributionControl.setPrefix(false);
       wmLayer = L.layerGroup().addTo(wmap);
@@ -3012,7 +3028,7 @@
       [['Riprendi', null, 'primary'], ['📖 Diario', openDiary], ['☁️ Online', openAccount], ['🏆 Record', showRecords], ['🆕 Novità', showNews], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
-    $('#mapStyle').onchange = ev => { S.opt.mapStyle = ev.target.value; setBaseLayer(); };
+    $('#mapStyle').onchange = ev => { S.opt.mapStyle = ev.target.value; setBaseLayer(); applyPixel(); };
     $('#bigToggle').onchange = ev => { S.opt.big = ev.target.checked; applyUiOpts(); };
     $('#leftToggle').onchange = ev => { S.opt.left = ev.target.checked; applyUiOpts(); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
@@ -3055,7 +3071,7 @@
     const box = $('#modal .box');
     const draw = () => {
       box.innerHTML = `<h2>✏️ Il tuo personaggio</h2>
-        <div class="lookprev">${playerArt({}, { look })}</div>
+        <div class="lookprev">${pArt({}, { look })}</div>
         <label class="field">Nome<input id="lookName" type="text" maxlength="20" placeholder="Senza nome" value="${esc(name)}"></label>` +
         LOOK_ROWS.map(([k, label, kind]) => `<div class="lookrow"><small>${label}</small><div>` +
           LOOK[k].map((v, i) => kind === 'color'
@@ -3183,7 +3199,9 @@
     glLoading.catch(() => { glLoading = null; });
     return glLoading;
   }
-  const useGL = () => (MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'gioco') === 'gioco' && hasWebGL && !glFailed;
+  const curStyle = () => MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'pixel';
+  const glStyle = () => MAPSTYLE.style(season, curStyle() === 'pixel');
+  const useGL = () => MAP_STYLES[curStyle()].gl && hasWebGL && !glFailed;
   function rasterLayer(st) {
     const osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
     // crossOrigin: le immagini si possono salvare per giocare offline
@@ -3211,13 +3229,14 @@
     baseLayer = null; glLayer = null;
     TERRAIN.useVector(null);
     const token = ++baseToken;
-    const st = MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'gioco';
-    if (!useGL()) { baseLayer = rasterLayer(st).addTo(map); return; }
+    const st = curStyle();
+    if (!useGL()) { baseLayer = rasterLayer(st === 'pixel' ? 'natura' : st).addTo(map); return; }
     loadGL().then(() => {
       if (token !== baseToken) return;
-      const layer = L.maplibreGL({ style: MAPSTYLE.style(season), className: 'gioco', fadeDuration: 0, maxTileCacheSize: 300, padding: 0.15 });
+      const layer = L.maplibreGL({ style: glStyle(), className: 'gioco', fadeDuration: 0, maxTileCacheSize: 300, padding: 0.15 });
       baseLayer = glLayer = layer.addTo(map);
       const gl = layer.getMaplibreMap();
+      PIX.attach(gl, season);
       let ok = false;
       TERRAIN.useVector(p => MAPSTYLE.terrainAt(gl, p));
       gl.once('load', () => { ok = true; });
@@ -3234,6 +3253,7 @@
     S = migrate(state);
     gridDirty();
     applyUiOpts();
+    document.body.classList.toggle('pixel', pixelOn());
     SFX.on = S.opt.sound;
     HAPTIC.on = S.opt.vib;
     $('#start').hidden = true;
@@ -3307,7 +3327,7 @@
   }
 
   function boot() {
-    $('#player span').innerHTML = playerArt({});
+    $('#player span').innerHTML = pArt({});
     const hud = { hp: art('heart'), food: art('i_carneCotta'), water: art('i_acqua'), energy: art('bolt') };
     for (const k in hud) $(`#st-${k} i`).innerHTML = hud[k];
     setupJoystick();

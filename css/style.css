@@ -619,3 +619,16 @@ path.gghost { animation: blink 1.2s infinite; }
 .streak { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(226,166,59,.15); border-radius: 12px; padding: 8px 12px; margin: 4px 0 10px; font-size: 14px; }
 .streak span { font-size: 12px; opacity: .8; margin-left: auto; }
 body.sheeton #toasts { top: auto; bottom: calc(var(--safe-b, 0px) + 24px); }
+
+/* ---- mondo pixel ---- */
+svg.pix { image-rendering: pixelated; }
+body.pixel[data-season] #map .leaflet-layer.gioco { filter: none; }
+body.pixel[data-season=inverno] .t-albero svg, body.pixel[data-season=inverno] .t-erba svg { filter: none; }
+body.pixel #player span svg { width: 52px; height: 64px; margin-top: -30px; filter: none; }
+body.pixel #player.walk svg.pix .leg.l { animation: legPx .32s steps(1) infinite; }
+body.pixel #player.walk svg.pix .leg.r { animation: legPx .32s steps(1) infinite .16s; }
+body.pixel #player.walk svg.pix { animation: none; }
+@keyframes legPx { 50% { transform: translateY(-1px); } }
+.ent.px span svg { filter: none; }
+.ent.px.t-falo .flame { animation: pxflick .5s steps(2) infinite; }
+@keyframes pxflick { 50% { transform: translateY(-1px); opacity: .85; } }

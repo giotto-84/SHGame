@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.13.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.14.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,15 @@ Versione attuale: **0.13.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.14.0 · Mondo pixel
+
+- Nuovo stile della mappa "Pixel" (ora è quello predefinito): prato, boschi, campi, sabbia e acqua disegnati in pixel art sopra le strade vere
+- Alberi, abeti, cespugli, erba, rocce, falò, tettoia, tenda e i primi animali in pixel art
+- Personaggio in pixel con i tuoi colori, capelli e vestiti; cammina a passetti
+- Stagioni anche in pixel: foglie arancioni in autunno, neve sul terreno e sulle chiome in inverno
+- Lo stile disegnato di prima resta nel menu ☰ (Stile della mappa: Gioco)
+- Risolto: il gioco offline non funzionava più dopo la 0.13.0
 
 ## 0.13.0 · Ogni giorno qualcosa di nuovo
 

@@ -298,7 +298,8 @@ const SICK_TIME = 240;      // secondi
 const SICK_WATER = 0.06;    // bere da una sorgente selvatica
 // Luce e fondo mappa
 const MAP_STYLES = {
-  gioco: { name: 'Gioco', note: 'mappa vettoriale nitida, colori del gioco' },
+  pixel: { name: 'Pixel', note: 'mondo in pixel art, prato e boschi disegnati', gl: true },
+  gioco: { name: 'Gioco', note: 'mappa vettoriale nitida, colori del gioco', gl: true },
   natura: { name: 'Natura', note: 'immagini OSM con colori morbidi' },
   classica: { name: 'Classica', note: 'la mappa OpenStreetMap originale' },
   chiara: { name: 'Chiara', note: 'pulita e leggera (CARTO Voyager)' },
@@ -541,8 +542,16 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.13.0';
+const GAME_VERSION = '0.14.0';
 const CHANGELOG = [
+  { v: '0.14.0', t: 'Mondo pixel', items: [
+    'Nuovo stile della mappa "Pixel" (ora è quello predefinito): prato, boschi, campi, sabbia e acqua disegnati in pixel art sopra le strade vere',
+    'Alberi, abeti, cespugli, erba, rocce, falò, tettoia, tenda e i primi animali in pixel art',
+    'Personaggio in pixel con i tuoi colori, capelli e vestiti; cammina a passetti',
+    'Stagioni anche in pixel: foglie arancioni in autunno, neve sul terreno e sulle chiome in inverno',
+    'Lo stile disegnato di prima resta nel menu ☰ (Stile della mappa: Gioco)',
+    'Risolto: il gioco offline non funzionava più dopo la 0.13.0',
+  ] },
   { v: '0.13.0', t: 'Ogni giorno qualcosa di nuovo', items: [
     'Sfide del giorno: 3 obiettivi nuovi a ogni alba, adatti a quello che sai già fare. Completale tutte per un premio extra 🎁',
     'Evento del giorno sulla mappa: carico perduto 📦, viandante affamato 🧙, alveare 🍯 o meteorite ☄️ di notte. Tocca il segnale arancione e il personaggio ci va da solo',

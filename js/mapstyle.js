@@ -19,10 +19,33 @@ const MAPSTYLE = (() => {
     autunno: { grass: '#dcd9a0', wood: '#bfb26a', woodLine: '#a99a52', park: '#d2d39a', farm: '#e9dcb4', land: '#e8e5cc' },
     inverno: { grass: '#e2ebe6', wood: '#b4cbbd', woodLine: '#9db7a9', park: '#dbe7df', farm: '#eef0ea', land: '#eef1ec', water: '#9cc8de' },
   };
-  const ROAD = { major: '#fff5d6', majorCase: '#d6bd86', fast: '#f6d38c', fastCase: '#c49c4c', minor: '#fdfaf2', minorCase: '#d7ccb8', path: '#b8956a', rail: '#a99f92' };
+  const ROADC = { major: '#fff5d6', majorCase: '#d6bd86', fast: '#f6d38c', fastCase: '#c49c4c', minor: '#fdfaf2', minorCase: '#d7ccb8', path: '#b8956a', rail: '#a99f92' };
   const w = (...stops) => ['interpolate', ['exponential', 1.6], ['zoom'], ...stops];
 
-  function style(season = 'primavera') {
+  // versione pixel art: il terreno usa le texture disegnate in pixel.js
+  const PX = {
+    land: 'grass', 'lc-farm': 'farm', 'lc-grass': 'meadow', 'lc-wetland': 'wet', 'lc-sand': 'sand', 'lc-rock': 'rock',
+    'lu-city': 'city', 'lu-industry': 'city', 'lu-green': 'meadow', park: 'meadow', 'lc-wood': 'forest', water: 'water', building: 'build',
+  };
+  const PXROAD = { major: '#b08a58', majorCase: '#6e5232', fast: '#a07c4c', fastCase: '#5e4428', minor: '#a6814f', minorCase: '#6e5232', path: '#9a774a', rail: '#5a4a3a' };
+  function style(season = 'primavera', pixel = false) {
+    const st = baseStyle(season, pixel);
+    if (!pixel) return st;
+    const pat = k => `px-${k}-${season}`;
+    for (const l of st.layers) {
+      const k = PX[l.id];
+      if (k && l.type === 'background') l.paint = { 'background-color': PIX.base(k, season), 'background-pattern': pat(k) };
+      else if (k) l.paint = { 'fill-pattern': pat(k), ...(l.id === 'building' ? { 'fill-opacity': l.paint['fill-opacity'] } : {}), ...(l.id === 'lu-city' ? { 'fill-opacity': 0.85 } : {}) };
+      if (l.id === 'building') st.layers.splice(st.layers.indexOf(l) + 1, 0, { id: 'building-edge', type: 'line', source: 'omt', 'source-layer': 'building', minzoom: 15, paint: { 'line-color': '#3a2a1e', 'line-width': 2 } });
+      if (l.id === 'waterway') l.paint['line-color'] = season === 'inverno' ? '#5a8db5' : '#3f7fb2';
+      if (l.id === 'lc-ice') l.paint['fill-color'] = '#e8eff2';
+      if (l.type === 'symbol') { l.paint['text-halo-color'] = 'rgba(30,40,25,.85)'; l.paint['text-color'] = '#f4efdc'; }
+      if (l.id === 'road-path') { delete l.paint['line-dasharray']; l.paint['line-width'] = w(14, 1, 18, 5); }
+    }
+    return st;
+  }
+  function baseStyle(season = 'primavera', pixel = false) {
+    const ROAD = pixel ? PXROAD : ROADC;
     const C = { ...BASE, ...(SEASON[season] || {}) };
     const lc = cls => ['==', ['get', 'class'], cls];
     const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel'];
