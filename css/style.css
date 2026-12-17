@@ -589,3 +589,8 @@ body.big #placebar button { min-height: 60px; font-size: 18px; }
 /* ---- mancini: joystick a destra ---- */
 body.lefty #joy { left: auto; right: 18px; }
 body.lefty #controls { right: auto; left: 12px; align-items: flex-start; }
+
+/* punti talento */
+.ptsbanner { display: block; width: 100%; margin: 0 0 10px; background: #e8a33a; color: #2b1d0e; font-weight: 800; text-align: left; box-shadow: 0 2px 8px rgba(232,163,58,.5); }
+#sheet.pts .tabs [data-tab=skill] { position: relative; }
+#sheet.pts .tabs [data-tab=skill]::after { content: ''; position: absolute; top: 4px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #e74c3c; border: 2px solid #fff; }

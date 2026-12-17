@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.11.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.11.1 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,12 @@ Versione attuale: **0.11.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.11.1 · Correzioni
+
+- Risolto: toccando il mercante il gioco si bloccava
+- Se capita un errore il gioco non si blocca più: avvisa e continua
+- Punti talento più chiari: la ⭐ su Inventario porta dritta ai talenti da sbloccare, con un pallino rosso sulla scheda Abilità
 
 ## 0.11.0 · Nuova mappa
 

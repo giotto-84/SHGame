@@ -498,8 +498,13 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.11.0';
+const GAME_VERSION = '0.11.1';
 const CHANGELOG = [
+  { v: '0.11.1', t: 'Correzioni', items: [
+    'Risolto: toccando il mercante il gioco si bloccava',
+    'Se capita un errore il gioco non si blocca più: avvisa e continua',
+    'Punti talento più chiari: la ⭐ su Inventario porta dritta ai talenti da sbloccare, con un pallino rosso sulla scheda Abilità',
+  ] },
   { v: '0.11.0', t: 'Nuova mappa', items: [
     'Mappa vettoriale del gioco (MapLibre + OpenFreeMap): nitida a ogni zoom, colori in tema natura, nomi in italiano',
     'I colori della mappa cambiano con le stagioni (estate più secca, autunno dorato, inverno innevato)',

@@ -180,12 +180,13 @@
     if (after > before) {
       S.pts += after - before;
       SFX.play('quest'); HAPTIC.buzz([30, 40, 30, 40, 60]);
-      toast(`⭐ ${SKILLS[sk].icon} ${SKILLS[sk].name}: livello ${after}! Hai un punto talento`, 'quest');
+      toast(`⭐ ${SKILLS[sk].icon} ${SKILLS[sk].name}: livello ${after}! Punto talento: tocca la ⭐ su Inventario`, 'quest');
       floatText(`⭐ Livello ${after}`, 'gold');
       $('#bar').classList.add('pts');
       if (!$('#sheet').hidden) renderSheet();
     }
   }
+  const perksReady = () => PERKS.filter(x => !P(x.id) && lv(x.skill) >= x.lv);
   function unlockPerk(id) {
     const pk = PERKS.find(x => x.id === id);
     if (!pk || P(id) || S.pts < 1 || lv(pk.skill) < pk.lv) return;
@@ -769,7 +770,7 @@
       SFX.play('crackle', 0.4);
       return toast(`${STRUCTS[s.type].name} riacceso 🔥`);
     }
-    const sd = STRUCTS[s.type];
+    const sd = STRUCTS[e.type];
     if (sd.wall) {
       if (s.hp >= wallMax(s)) return toast(`${sd.name}: integro (${Math.round(s.hp)}/${wallMax(s)})`);
       if (!canPay(sd.repair)) return toast(`Per riparare servono ${itemsText(sd.repair)}`, 'warn');
@@ -1489,8 +1490,18 @@
     document.body.classList.toggle('leaves', !swimming && (terr === 'bosco' || (season === 'autunno' && terr !== 'citta' && terr !== 'strada')));
   }
 
+  // un errore non deve mai bloccare il gioco: lo si segnala e si va avanti
+  let errShown = 0;
   function frame(t) {
     if (!running) return;
+    try { step(t); } catch (err) {
+      console.error(err);
+      if (now() - errShown > 30000) { errShown = now(); toast('⚠️ Piccolo errore, il gioco continua. Se si ripete, avvisaci', 'warn'); }
+      target = null; cancelGather();
+    }
+    requestAnimationFrame(frame);
+  }
+  function step(t) {
     const dt = Math.min(0.1, (t - lastT) / 1000 || 0);
     lastT = t;
     update(dt);
@@ -1504,7 +1515,6 @@
     if (saveTimer <= 0) { saveTimer = 5; save(); }
     spoilT -= dt;
     if (spoilT <= 0) { spoilT = 10; spoilTick(10); }
-    requestAnimationFrame(frame);
   }
   function resume() {
     if (running) return;
@@ -1811,6 +1821,7 @@
     sh.dataset.tab = tab;
     for (const b of document.querySelectorAll('#sheet .tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
     $('#sheet .tabs [data-tab=chest]').hidden = tab !== 'chest';
+    if (tab !== 'skill') delete $('#sheet .body').dataset.scrolled;
     renderSheet();
   }
   function closeSheet() { $('#sheet').hidden = true; }
@@ -1823,6 +1834,7 @@
     if (sh.hidden) return;
     const body = $('#sheet .body');
     const tab = sh.dataset.tab;
+    sh.classList.toggle('pts', S.pts > 0);
     if (tab === 'eq') {
       const slotBtn = sl => {
         const k = S.eq[sl];
@@ -1832,7 +1844,8 @@
       };
       const wear = Object.keys(ITEMS).filter(k => S.inv[k] > 0 && ITEMS[k].slot);
       const spd = Math.round((Math.max(0.6, 1 + gear('speed')) * (P('maratoneta') ? 1.1 : 1) - 1) * 100);
-      body.innerHTML = `<div class="who"><b>${esc(S.name || 'Il tuo personaggio')}</b><button class="ghost" data-look="1">✏️ Personalizza</button></div><div class="doll"><div class="col">${['testa', 'corpo', 'cintura', 'piedi'].map(slotBtn).join('')}</div>` +
+      body.innerHTML = (S.pts > 0 ? `<button class="ptsbanner" data-tab="skill">⭐ Hai ${S.pts} punt${S.pts > 1 ? 'i' : 'o'} talento: usal${S.pts > 1 ? 'i' : 'o'} in Abilità ›</button>` : '') +
+        `<div class="who"><b>${esc(S.name || 'Il tuo personaggio')}</b><button class="ghost" data-look="1">✏️ Personalizza</button></div><div class="doll"><div class="col">${['testa', 'corpo', 'cintura', 'piedi'].map(slotBtn).join('')}</div>` +
         `<div class="fig">${playerArt(S.eq, { look: S.look, dye: S.dye })}</div><div class="col">${['arma', 'accessorio', 'zaino'].map(slotBtn).join('')}</div></div>` +
         `<div class="stats4"><span>⚔️ Danno <b>${weaponDmg()}</b></span><span>🛡️ Difesa <b>${Math.round(armorCut() * 100 + (P('pelleDura') ? 15 : 0))}%</b></span>` +
         `<span>🔥 Calore <b>${gear('warm')}</b></span><span>👟 Velocità <b>${spd >= 0 ? '+' : ''}${spd}%</b></span></div>` +
@@ -1847,7 +1860,11 @@
             `<button data-equip="${k}">${equipVerb(it)}</button></div>`;
         }).join('') : '<p class="empty">Crea vestiti, armi e accessori nella scheda Crea 🔨</p>');
     } else if (tab === 'skill') {
-      body.innerHTML = `<div class="pts ${S.pts ? 'on' : ''}">⭐ Punti talento: <b>${S.pts}</b><small>Ne guadagni uno a ogni livello. Fai le cose per migliorare.</small></div>` +
+      const ready = perksReady();
+      const tip = !S.pts ? 'Ne guadagni uno a ogni livello: fai le cose per migliorare.'
+        : ready.length ? `Tocca <b>Sblocca</b> su un talento con la ⭐ qui sotto (${ready.length} disponibil${ready.length > 1 ? 'i' : 'e'}).`
+        : 'Per ora nessun talento è disponibile: sali di livello in un\'abilità per sbloccarne di nuovi (il livello richiesto è scritto sotto ogni talento).';
+      body.innerHTML = `<div class="pts ${S.pts ? 'on' : ''}">⭐ Punti talento: <b>${S.pts}</b><small>${tip}</small></div>` +
         Object.entries(SKILLS).map(([sk, d]) => {
           const pr = levelProgress(S.xp[sk] || 0);
           const perks = PERKS.filter(x => x.skill === sk).map(x => {
@@ -1859,6 +1876,8 @@
           return `<div class="skill"><div class="sh"><span class="ic">${d.icon}</span><div class="mid"><b>${d.name} · liv. ${pr.level}</b><small>${d.desc}</small>` +
             `<i class="qbar"><b style="width:${Math.min(100, 100 * pr.cur / pr.need)}%"></b></i></div></div>${perks}</div>`;
         }).join('');
+      const first = body.querySelector('[data-perk]');
+      if (first && !body.dataset.scrolled) { body.dataset.scrolled = 1; first.closest('.skill').scrollIntoView({ block: 'center' }); }
     } else if (tab === 'inv') {
       const ids = Object.keys(ITEMS).filter(k => S.inv[k] > 0);
       const used = slotsUsed(S.inv), cap = capacity();
@@ -2049,6 +2068,8 @@
       b.addEventListener('click', () => {
         const sh = $('#sheet');
         if (!sh.hidden && sh.dataset.tab === b.dataset.open) closeSheet();
+        // la stella porta dritta ai talenti da sbloccare
+        else if (b.dataset.open === 'eq' && S.pts > 0 && perksReady().length && sh.hidden) openSheet('skill');
         else openSheet(b.dataset.open);
       });
     }
@@ -2326,7 +2347,7 @@
     const on = S.day % MERCHANT_EVERY === 0 && !isSiegeDay(S.day) && h >= 9 && h < 18;
     if (on && !merchantE) {
       const p = offsetM(S.home, 7, 2);
-      merchantE = { id: 'npc_m', kind: 'struct', type: 'mercante', lat: p.lat, lng: p.lng, ref: {} };
+      merchantE = { id: 'npc_m', kind: 'struct', type: 'mercante', lat: p.lat, lng: p.lng, ref: { type: 'mercante', npc: true } };
       ents.set(merchantE.id, merchantE);
       visTimer = 0;
       if (S.merchantSeen !== S.day) {
