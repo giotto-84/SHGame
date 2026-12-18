@@ -533,8 +533,12 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.16.0';
+const GAME_VERSION = '0.16.1';
 const CHANGELOG = [
+  { v: '0.16.1', t: 'Ritocchi al mondo', items: [
+    'Tolti gli alberelli di sfondo che non si potevano raccogliere: gli alberi che vedi sono tutti veri',
+    'Le costruzioni delle partite iniziate sulla vecchia mappa non finiscono più in acqua: attorno a loro c’è terra, collegata alla riva',
+  ] },
   { v: '0.16.0', t: 'Mondo tutto nuovo', items: [
     'Addio mappe reali: il mondo ora è generato dal gioco, con prati, boschi, campi, laghi, fiumi, spiagge, rocce, ghiacciai e sentieri',
     'Il mondo è sempre lo stesso per la stessa partenza e cambia con le stagioni (fiori d’estate, foglie arancioni d’autunno, neve d’inverno)',

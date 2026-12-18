@@ -28,7 +28,28 @@ const GEN = (() => {
 
   // ---------- terreno ----------
   // restituisce { t: tipo di gioco, k: texture da disegnare, e: quota -1..1 }
+  const cache = new Map();
+  // terra protetta: attorno alle costruzioni di partite nate sulla vecchia mappa non c'è acqua
+  let keep = [];
+  function setKeep(pts) {
+    keep = (pts || []).map(p => ({ ...toM(p), r: p.r || 34 }));
+    cache.clear();
+  }
+  const keepDist = (u, v) => {
+    let d = 1e9;   // distanza "normalizzata" a un raggio di 34 m
+    for (const k of keep) { const du = k.u - u, dv = k.v - v; if (du > 60 || du < -60 || dv > 60 || dv < -60) continue; d = Math.min(d, Math.hypot(du, dv) * 34 / k.r); }
+    return d;
+  };
   function sample(u, v) {
+    const r = sample0(u, v);
+    if (keep.length && (r.t === 'acqua' || r.t === 'sabbia')) {
+      const d = keepDist(u, v) + fbm(u / 15, v / 15, 1, SEED + 44) * 8;
+      if (d < 34) return { t: 'prato', k: 'grass', e: Math.max(r.e, -0.2) };
+      if (d < 44) return { t: 'sabbia', k: 'sand', e: Math.max(r.e, -0.2) };
+    }
+    return r;
+  }
+  function sample0(u, v) {
     // deformazione: le coste e i boschi non sembrano a quadretti
     const wu = u + fbm(u / 500, v / 500, 2, SEED + 9) * 160, wv = v + fbm(u / 500 + 40, v / 500 - 70, 2, SEED + 10) * 160;
     const e = fbm(wu / 1100, wv / 1100, 5, SEED);
@@ -45,7 +66,6 @@ const GEN = (() => {
     if (fbm(u / 420 - 20, v / 420 + 60, 3, SEED + 7) > 0.32 && m < -0.05) return { t: 'campi', k: 'farm', e };
     return { t: 'prato', k: fbm(u / 120, v / 120, 2, SEED + 11) > 0.3 ? 'meadow' : 'grass', e };
   }
-  const cache = new Map();
   function at(p) {
     const { u, v } = toM(p);
     const key = Math.round(u) + ',' + Math.round(v);
@@ -64,7 +84,7 @@ const GEN = (() => {
   };
   function relief(p) {
     const { u, v } = toM(p);
-    const a = alt(u, v), ex = alt(u + 20, v), ny = alt(u, v + 20);
+    const a = at(p) === 'acqua' ? alt(u, v) : Math.max(2, alt(u, v)), ex = alt(u + 20, v), ny = alt(u, v + 20);
     return { alt: a, slope: { x: (ex - a) / 20, y: (ny - a) / 20 } };
   }
   // il punto di terra più vicino (per non nascere in un lago)
@@ -156,11 +176,11 @@ const GEN = (() => {
         const c = document.createElement('canvas');
         c.width = c.height = 256;
         c.className = 'gentile';
-        drawTile(c, coords, opts.season ? opts.season() : 'primavera', opts.decor !== false);
+        drawTile(c, coords, opts.season ? opts.season() : 'primavera', opts.decor === true);
         return c;
       },
     });
     return new Lyr({ maxZoom: 19, minZoom: 3, keepBuffer: 3, updateWhenZooming: false, attribution: 'Mondo generato da SHGame', className: 'genmap' });
   }
-  return { at, relief, findLand, findSpawn, layer, sample, toM, fbm, h2, B, _cache: cache };
+  return { setKeep, at, relief, findLand, findSpawn, layer, sample, toM, fbm, h2, B, _cache: cache };
 })();

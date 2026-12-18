@@ -3262,6 +3262,21 @@
   }
   function startGame(state, isNew) {
     S = migrate(state);
+    // partite nate sulla vecchia mappa reale: la terra sotto le costruzioni resta terra
+    if (!S.landKeep) {
+      GEN.setKeep([]);
+      const pts = [];
+      for (const st of S.structs) if (TERRAIN.at(st) === 'acqua' || TERRAIN.at(st) === 'sabbia') if (!pts.some(q => dist(q, st) < 25)) pts.push({ lat: st.lat, lng: st.lng });
+      if (!isNew && S.home && TERRAIN.isWater(S.home) && !pts.some(q => dist(q, S.home) < 25)) pts.push({ lat: S.home.lat, lng: S.home.lng });
+      // e una lingua di terra fino alla riva più vicina, per non restare su un'isola
+      for (const q of pts.slice()) {
+        const l = GEN.findLand(q), n = Math.ceil(dist(q, l) / 10);
+        for (let i = 1; i < n; i++) pts.push({ lat: q.lat + (l.lat - q.lat) * i / n, lng: q.lng + (l.lng - q.lng) * i / n, r: 16 });
+      }
+      S.landKeep = pts;
+    }
+    GEN.setKeep(S.landKeep);
+    if (baseLayer) baseLayer.redraw();
     // il mondo è cambiato: se la partita era su quello che ora è un lago, torni a riva
     if (TERRAIN.isWater(S.pos) && !owns('zattera') && !owns('barca')) { S.pos = GEN.findLand(S.pos); if (TERRAIN.isWater(S.home)) S.home = { ...S.pos }; }
     gridDirty();

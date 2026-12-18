@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.16.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.16.1 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,11 @@ Versione attuale: **0.16.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.16.1 · Ritocchi al mondo
+
+- Tolti gli alberelli di sfondo che non si potevano raccogliere: gli alberi che vedi sono tutti veri
+- Le costruzioni delle partite iniziate sulla vecchia mappa non finiscono più in acqua: attorno a loro c’è terra, collegata alla riva
 
 ## 0.16.0 · Mondo tutto nuovo
 

@@ -1,4 +1,4 @@
-# SHGame — sopravvivenza in un mondo pixel (beta 0.16.0)
+# SHGame — sopravvivenza in un mondo pixel (beta 0.16.1)
 
 Novità e piano verso la 1.0: vedi [CHANGELOG.md](CHANGELOG.md).
 
