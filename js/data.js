@@ -176,13 +176,13 @@ const NODES = {
     gather() { return { items: { fibra: 3 }, time: 0.8 }; },
   },
   sorgente: { name: 'Acqua', icon: '💧', cls: 'water', infinite: true, water: true },
-  // luoghi reali presi da OpenStreetMap
+  // luoghi da esplorare sparsi nel mondo
   rovine: {
     name: 'Rovine', icon: '🏛️', cls: 'poi', respawn: 900, explore: true,
     gather() { return { items: rollLoot([['corda', 2, 0.6], ['benda', 1, 0.4], ['lingotto', 1, 0.35], ['pelle', 2, 0.4], ['ferroGrezzo', 2, 0.5], ['carneCotta', 1, 0.3]]), time: 2.5 }; },
   },
   magazzino: {
-    name: 'Negozio abbandonato', icon: '🏚️', cls: 'poi', respawn: 600, explore: true,
+    name: 'Capanno abbandonato', icon: '🏚️', cls: 'poi', respawn: 600, explore: true,
     gather() { return { items: rollLoot([['bacche', 4, 0.8], ['acqua', 2, 0.6], ['carneCotta', 1, 0.5], ['stufato', 1, 0.25], ['corda', 1, 0.3], ['semePatata', 2, 0.35], ['semeGrano', 3, 0.3]]), time: 2.2 }; },
   },
   farmacia: {
@@ -296,15 +296,6 @@ const SPOIL = {
 const SICK_RISK = { carne: 0.3, pesce: 0.25, marcio: 0.6, latte: 0.08 };
 const SICK_TIME = 240;      // secondi
 const SICK_WATER = 0.06;    // bere da una sorgente selvatica
-// Luce e fondo mappa
-const MAP_STYLES = {
-  pixel: { name: 'Pixel', note: 'mondo in pixel art, prato e boschi disegnati', gl: true },
-  gioco: { name: 'Gioco', note: 'mappa vettoriale nitida, colori del gioco', gl: true },
-  natura: { name: 'Natura', note: 'immagini OSM con colori morbidi' },
-  classica: { name: 'Classica', note: 'la mappa OpenStreetMap originale' },
-  chiara: { name: 'Chiara', note: 'pulita e leggera (CARTO Voyager)' },
-  rilievi: { name: 'Rilievi', note: 'montagne e colline (OpenTopoMap)' },
-};
 
 const STRUCTS = {
   mercante: { name: 'Mercante viaggiatore', icon: '🧑‍🌾', npc: true, cost: {}, desc: '' },
@@ -370,7 +361,7 @@ const QUESTS = [
   { id: 'cassa', t: 'Costruisci una cassa', n: 1, p: c => c.build.cassa || 0, r: { legno: 6 } },
   { id: 'ferro', t: 'Estrai 4 ferro grezzo', n: 4, p: c => c.gather.ferroGrezzo || 0, r: { carneCotta: 2 } },
   { id: 'zaino', t: 'Crea uno zaino di pelle', n: 1, p: (c, S) => Math.max(c.craft.zainoPelle || 0, own(S, 'zainoPelle') ? 1 : 0), r: { corda: 2 } },
-  { id: 'fontanelle', t: 'Bevi a 3 fontanelle vere diverse', n: 3, p: c => c.fontanelle.length, r: { stufato: 1 } },
+  { id: 'fontanelle', t: 'Bevi a 3 fontanelle diverse ⛲', n: 3, p: c => c.fontanelle.length, r: { stufato: 1 } },
   { id: 'banco', t: 'Costruisci un banco da lavoro', n: 1, p: c => c.build.banco || 0, r: { pietra: 6 } },
   { id: 'fornace', t: 'Costruisci una fornace', n: 1, p: c => c.build.fornace || 0, r: { legno: 6 } },
   { id: 'lingotti', t: 'Fondi 3 lingotti di ferro', n: 3, p: c => c.craft.lingotto || 0, r: { benda: 2 } },
@@ -542,8 +533,16 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.15.0';
+const GAME_VERSION = '0.16.0';
 const CHANGELOG = [
+  { v: '0.16.0', t: 'Mondo tutto nuovo', items: [
+    'Addio mappe reali: il mondo ora è generato dal gioco, con prati, boschi, campi, laghi, fiumi, spiagge, rocce, ghiacciai e sentieri',
+    'Il mondo è sempre lo stesso per la stessa partenza e cambia con le stagioni (fiori d’estate, foglie arancioni d’autunno, neve d’inverno)',
+    'Risorse, animali e luoghi da esplorare nascono in base al terreno: bacche nei prati, legna nel bosco, pietra e ferro tra le rocce, sorgenti sulle rive',
+    'Nuove meraviglie con nomi inventati da scoprire',
+    'Casa in pixel art: pavimento in tavole di legno, pareti vere in tronchi o pietra, porta con cornice e pomello, crepe sui muri danneggiati',
+    'Il gioco funziona anche senza rete: la mappa non va più scaricata',
+  ] },
   { v: '0.15.0', t: 'Tutto in pixel', items: [
     'Nello stile Pixel ora sono in pixel art anche mucca, pecora, orso, gallina, cane e capobranco',
     'Pixel anche per banco, fornace, casse, letto, armadio, pollaio, stalla, orto, muri, torce, trappole, mercante, rovine, grotte e luoghi da esplorare',

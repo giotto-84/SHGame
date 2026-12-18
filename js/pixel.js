@@ -18,6 +18,8 @@ const PIX = (() => {
     city:   { base: '#8a8270', vary: ['#857d6b', '#8f8775'], grid: '#776f5e', tuft: ['#5f8a42'], tufts: 6, dots: [], ndots: 0 },
     build:  { base: '#7a5c45', vary: ['#755741', '#7f6149'], grid: '#634a37', tuft: [], tufts: 0, dots: [], ndots: 0 },
     water:  { base: '#3f7fb2', vary: ['#3c7aad', '#4283b6'], wave: ['#6aa7d4', '#2f6b9c'], tuft: [], tufts: 0, dots: [], ndots: 0 },
+    path:   { base: '#9a774a', vary: ['#94714a', '#a07d50', '#8c6a42'], tuft: ['#7a5c38', '#b08a58'], tufts: 14, dots: ['#c9a46a'], ndots: 6 },
+    snow:   { base: '#e8eef1', vary: ['#e1e8ec', '#eef3f5', '#d8e1e6'], tuft: ['#c2cfd6', '#f8fbfc'], tufts: 10, dots: ['#b9c7cf'], ndots: 4 },
     wet:    { base: '#4d7a4a', vary: ['#4a764a', '#47704a'], tuft: ['#3a6339', '#6a9a5a'], tufts: 24, dots: ['#6aa7d4'], ndots: 8 },
   };
   // le stagioni cambiano i colori
@@ -31,7 +33,7 @@ const PIX = (() => {
     },
     inverno: {
       grass: { base: '#dfe7ea', vary: ['#d8e1e5', '#e6edf0', '#d2dbe0'], tuft: ['#b9c7cf', '#f4f8fa'], dots: ['#9fb0ba'], ndots: 4 },
-      forest: { base: '#c9d6d6', vary: ['#c1cfd0', '#d2dede', '#b9c8c9'], tuft: ['#5f7f63', '#e8eff0'], dots: ['#4a6b4e'] },
+      forest: { base: '#8fa898', vary: ['#86a090', '#98b0a0', '#7d9888'], tuft: ['#4a6b4e', '#dfe8ea'], tufts: 40, dots: ['#3a5a3e', '#eef3f5'], ndots: 12 },
       meadow: { base: '#e4ebee', vary: ['#dde5e9', '#eaf0f2'], tuft: ['#c2cfd6', '#f6f9fa'], dots: [] },
       farm: { base: '#d9dfde', vary: ['#d2d9d8', '#e0e5e4'], rows: '#bcc5c6', tuft: [] },
       water: { base: '#5a8db5', vary: ['#5788b0', '#5d91b9'], wave: ['#a9cbe4', '#4a7ba3'] },
@@ -473,6 +475,18 @@ const PIX = (() => {
     }
     return g;
   }
+  const gcache = {};
+  // griglia di colori di uno sprite (per disegnare decorazioni direttamente sul terreno)
+  function gridOf(key, season = 'primavera', variant = '') {
+    const ck = key + season + variant;
+    if (!gcache[ck]) gcache[ck] = seasonal(variant === 'nobacche' ? S[key](false) : S[key](), key, season);
+    return gcache[ck];
+  }
+  const tcache = {};
+  function texPixelsC(kind, season) {
+    const k = kind + season;
+    return tcache[k] || (tcache[k] = texPixels(kind, season));
+  }
   const cache = {};
   function sprite(key, season = 'primavera') {
     if (!S[key]) return null;
@@ -480,5 +494,5 @@ const PIX = (() => {
     if (!cache[ck]) cache[ck] = toSvg(seasonal(S[key](), key, season), '', key === 'falo' ? flame(5, 3) : '');
     return cache[ck];
   }
-  return { texture, attach, preload, base, cssTexture, sprite, player, has: k => !!S[k], bake, baked, on };
+  return { texture, attach, preload, base, cssTexture, sprite, player, has: k => !!S[k], bake, baked, on, grid: gridOf, texPixels: texPixelsC };
 })();

@@ -16,13 +16,12 @@
   const wolves = [];
   let target = null, moveTo = null, gather = null, attackCd = 0;
   let destMarker = null, gpsWatch = null;
-  let lastChunkPos = null, osmBusy = false;
-  const osmPending = new Set(), osmRetryAt = new Map();
+  let lastChunkPos = null;
   let running = false, lastT = 0, uiTimer = 0, visTimer = 0, wolfTimer = 0, saveTimer = 0;
   let facing = 0, moving = false, nightLight = 0, chestId = null, ambT = 0;
   let W = { kind: 'sereno', temp: 18, wind: 5, real: false }, weatherAt = 0, weatherPos = null, weatherBusy = false;
   let fireT = 0, boltT = 10, fish = null, wasNight = null;
-  let season = 'primavera', petE = null, merchantE = null, footAcc = 0, rippleT = 0, scoreT = 20, wmap = null, wmLayer = null, wmGl = null;
+  let season = 'primavera', petE = null, merchantE = null, footAcc = 0, rippleT = 0, scoreT = 20, wmap = null, wmLayer = null, wmBase = null;
   const feet = [];
   let atHome = false, homeT = 0, terr = null, rel = null, terrT = 0, swimming = false, sailing = false, drownT = 0, walkAcc = 0, playerKey = '';
   const keys = new Set();
@@ -110,9 +109,6 @@
     s.diary = s.diary || {};
     s.dRew = s.dRew || [];
     s.dye = s.dye || {};
-    if (!s.opt.mapStyle) s.opt.mapStyle = s.opt.topo ? 'rilievi' : 'pixel';
-    if (!s.opt.mapV) { s.opt.mapV = 1; if (s.opt.mapStyle === 'natura') s.opt.mapStyle = 'gioco'; }
-    if (s.opt.mapV < 2) { s.opt.mapV = 2; if (s.opt.mapStyle === 'gioco') s.opt.mapStyle = 'pixel'; }
     for (const st of s.structs) {
       if (STRUCTS[st.type].store && !st.items) st.items = {};
       if (st.type === 'orto' && st.crop === undefined) st.crop = 'bacche';
@@ -239,7 +235,7 @@
   }
   // disegna il personaggio con quello che indossa (e l'attrezzo che sta usando)
   // stile pixel (predefinito): sprite e personaggio in pixel art
-  const pixelOn = () => !S || !S.opt || S.opt.mapStyle === 'pixel';
+  const pixelOn = () => true;   // il mondo è in pixel art
   const pArt = (eq, o) => pixelOn() ? PIX.player(eq, o) : playerArt(eq, o);
   function setHudIcons() {
     const hud = { hp: art('heart'), food: art('i_carneCotta'), water: art('i_acqua'), energy: art('bolt') };
@@ -451,7 +447,7 @@
     if (e.kind === 'animal') { hp = e.hp; max = ANIMALS[e.type].hp; }
     else if (e.kind === 'struct' && STRUCTS[e.type].hp) { hp = e.ref.hp; max = wallMax(e.ref); }
     else return;
-    if (e.ref && e.ref.e) { e.marker.setStyle({ opacity: e.ref.open ? 0.35 : 0.4 + 0.6 * hp / max }); return; }
+    if (e.ref && e.ref.e) { buildRedraw(); return; }
     const el = e.marker.getElement();
     if (!el) return;
     el.classList.toggle('hurt', hp < max);
@@ -501,48 +497,6 @@
     }
     for (const key of [...chunks.keys()]) if (key[0] === 'c' && !need.has(key)) removeChunk(key);
 
-    // dati reali della mappa
-    const [mx, my] = macroOf(S.pos);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const x = mx + dx, y = my + dy, key = `m${x}_${y}`;
-      if (chunks.has(key) || osmPending.has(key)) continue;
-      if ((osmRetryAt.get(key) || 0) > now()) continue;
-      // distanza dal bordo della macro-cella
-      const box = { s: y * MACRO, w: x * MACRO };
-      const cl = { lat: clamp(S.pos.lat, box.s, box.s + MACRO), lng: clamp(S.pos.lng, box.w, box.w + MACRO) };
-      if (dist(S.pos, cl) > 450) continue;
-      osmPending.add(key);
-    }
-    for (const key of [...chunks.keys()]) {
-      if (key[0] !== 'm') continue;
-      const [x, y] = key.slice(1).split('_').map(Number);
-      if (Math.abs(x - mx) > 1 || Math.abs(y - my) > 1) removeChunk(key);
-    }
-    pumpOsm();
-  }
-  async function pumpOsm() {
-    if (osmBusy || !osmPending.size) return;
-    // prima la macro-cella più vicina
-    const [mx, my] = macroOf(S.pos);
-    const key = [...osmPending].sort((a, b) => {
-      const da = a.slice(1).split('_').map(Number), db = b.slice(1).split('_').map(Number);
-      return (Math.abs(da[0] - mx) + Math.abs(da[1] - my)) - (Math.abs(db[0] - mx) + Math.abs(db[1] - my));
-    })[0];
-    osmBusy = true;
-    $('#netinfo').hidden = false;
-    const [x, y] = key.slice(1).split('_').map(Number);
-    try {
-      const pts = await fetchOsm(x, y);
-      const [cmx, cmy] = macroOf(S.pos);
-      if (Math.abs(x - cmx) <= 1 && Math.abs(y - cmy) <= 1) addChunk(key, osmPointsToEntities(pts));
-      visTimer = 0;
-    } catch (err) {
-      osmRetryAt.set(key, now() + 60000);
-    }
-    osmPending.delete(key);
-    osmBusy = false;
-    $('#netinfo').hidden = !osmPending.size;
-    if (osmPending.size) setTimeout(pumpOsm, 1200);
   }
 
   function updateVisibility() {
@@ -1050,7 +1004,7 @@
   }
   function cellOfP(p, z) { const g = toG(p, z); return { x: 2 * Math.round(g.X / 2), y: 2 * Math.round(g.Y / 2), z }; }
   let gridCache = null;
-  const gridDirty = () => { gridCache = null; };
+  const gridDirty = () => { gridCache = null; buildRedraw(); };
   function grid() {
     if (gridCache) return gridCache;
     const floors = new Map(), edges = new Map();
@@ -1131,18 +1085,122 @@
     return e.x % 2 ? [fromG(e.x, e.y - 1, e.z), fromG(e.x, e.y + 1, e.z)] : [fromG(e.x - 1, e.y, e.z), fromG(e.x + 1, e.y, e.z)];
   }
   const WALL_COLOR = { muro: '#4e2f19', muroPietra: '#5f5b55', porta: '#d9662e' };
+  // ---- disegno in pixel di pavimenti, muri e porte (sopra il terreno, sotto gli oggetti) ----
+  let buildLayer = null, buildT = 0;
+  const buildRedraw = () => {
+    if (!buildLayer || buildT) return;
+    buildT = setTimeout(() => { buildT = 0; if (buildLayer) buildLayer.redraw(); }, 120);
+  };
+  const PLANK = ['#d4a970', '#c89c64', '#ddb47c'], SEAM = '#8a6038';
+  const WALLC = {
+    muro: { face: '#6d4527', hi: '#8f5f36', line: '#3f2614', cap: '#a8743f', capD: '#7f5530', end: '#c99a62' },
+    muroPietra: { face: '#7f7c74', hi: '#9c9990', line: '#4c4a45', cap: '#bdbab0', capD: '#94918a', end: '#aaa79e' },
+    porta: { face: '#6d4527', hi: '#8f5f36', line: '#3f2614', cap: '#a8743f', capD: '#7f5530', end: '#c99a62', door: '#9a4a2c', doorL: '#b7623b', doorD: '#5e2a17' },
+  };
+  function drawBuildTile(cv, coords) {
+    const g = cv.getContext('2d'), z = coords.z, ox = coords.x * 256, oy = coords.y * 256;
+    const P = ll => { const q = map.project([ll.lat, ll.lng], z); return { x: q.x - ox, y: q.y - oy }; };
+    const B = 4, px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+    const sn = v => Math.round(v / B) * B;
+    const G = grid();
+    // pavimenti: tavole di legno chiaro sfalsate
+    for (const f of G.floors.values()) {
+      const a = P(fromG(f.g.x - 1, f.g.y + 1, f.g.z)), b = P(fromG(f.g.x + 1, f.g.y - 1, f.g.z));
+      if (b.x < -8 || a.x > 264 || b.y < -8 || a.y > 264) continue;
+      const x0 = sn(a.x), y0 = sn(a.y), x1 = sn(b.x), y1 = sn(b.y);
+      for (let y = y0, row = 0; y < y1; y += B, row++) {
+        const plankRow = Math.floor(row / 2), off = (plankRow % 2) * 5;
+        for (let x = x0, col = 0; x < x1; x += B, col++) {
+          const seamV = (col + off) % 10 === 0, seamH = row % 2 === 1;
+          px(x, y, B, B, seamV ? SEAM : seamH ? '#b8895a' : PLANK[(plankRow + Math.floor((col + off) / 10)) % 3]);
+        }
+      }
+    }
+    // altezza dei muri proporzionale alla cella (si vedono come pareti vere)
+    const c0 = P(fromG(0, 0, 0)), c1 = P(fromG(2, 0, 0)), cellPx = Math.abs(c1.x - c0.x);
+    const H = Math.max(3 * B, sn(cellPx * 0.55)), T = Math.max(2 * B, sn(cellPx * 0.22));
+    // faccia di un muro (orizzontale) fra x0..x1, y0..y1
+    const face = (w, c, x0, y0, x1, y1) => {
+      px(x0, y0, x1 - x0, y1 - y0, c.face);
+      if (w.type === 'muroPietra') {
+        for (let y = y0, r = 0; y < y1; y += 2 * B, r++) {
+          px(x0, y, x1 - x0, B / 2, c.hi);
+          px(x0, y + 2 * B - 1, x1 - x0, 1, c.line);
+          for (let x = x0 + (r % 2) * 3 * B; x < x1; x += 6 * B) px(x, y, 1, 2 * B, c.line);
+        }
+      } else {
+        // tronchi orizzontali con riflesso e solco
+        for (let y = y0; y < y1; y += 2 * B) { px(x0, y, x1 - x0, B / 2, c.hi); px(x0, y + 2 * B - 1, x1 - x0, 1, c.line); }
+        // teste dei tronchi alle estremità
+        for (let y = y0; y + B <= y1; y += 2 * B) { px(x0, y + B / 2, B, B, c.end); px(x1 - B, y + B / 2, B, B, c.end); }
+      }
+    };
+    const walls = [...G.edges.values()].sort((u, v) => v.e.y - u.e.y || (u.e.x % 2) - (v.e.x % 2));
+    for (const w of walls) {
+      const [e1, e2] = edgeEnds(w.e).map(P);
+      const c = WALLC[w.type] || WALLC.muro, hpR = w.hp / wallMax(w);
+      const vertical = w.e.x % 2 !== 0;
+      let x0, x1, y0, y1;
+      if (vertical) { x0 = sn((e1.x + e2.x) / 2 - T / 2); x1 = x0 + T; y0 = sn(Math.min(e1.y, e2.y) - H); y1 = sn(Math.max(e1.y, e2.y)); }
+      else { x0 = sn(Math.min(e1.x, e2.x) - T / 2); x1 = sn(Math.max(e1.x, e2.x) + T / 2); y0 = sn(e1.y - H - T / 2); y1 = sn(e1.y + T / 2); }
+      if (x1 < -8 || x0 > 264 || y1 < -8 || y0 > 264) continue;
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0 + B, y1, x1 - x0, B);   // ombra a terra
+      if (vertical) {
+        // dall'alto si vede la cima del muro; in fondo (a sud) la sua faccia
+        const fy = y1 - H;
+        const isDoor = w.type === 'porta';
+        px(x0, y0, x1 - x0, fy - y0, isDoor ? (w.open ? 'rgba(30,20,12,.5)' : c.door) : c.cap);
+        px(x0, y0, B / 2, fy - y0, isDoor ? c.doorL : c.capD);
+        if (isDoor) {
+          // porta su un muro laterale: telaio, assi e pomello visti dall'alto
+          const m = sn((fy - y0) * 0.22);
+          px(x0, y0, x1 - x0, m, c.cap); px(x0, fy - m, x1 - x0, m, c.cap);
+          px(x0, y0 + m, x1 - x0, B / 2, c.line); px(x0, fy - m - B / 2, x1 - x0, B / 2, c.line);
+          if (!w.open) { for (let y = y0 + m + 2 * B; y < fy - m; y += 2 * B) px(x0, y, x1 - x0, 1, c.doorD); px(x1 - B - 1, (y0 + fy) / 2, B, B, '#f0c24b'); }
+        }
+        face(w, c, x0, fy, x1, y1);
+      } else {
+        px(x0, y0, x1 - x0, T, c.cap); px(x0, y0 + T - B / 2, x1 - x0, B / 2, c.capD);
+        face(w, c, x0, y0 + T, x1, y1);
+        if (w.type === 'porta') {
+          // battente in mezzo al muro, con cornice e pomello
+          const dw = sn((x1 - x0) * 0.42), dx = sn((x0 + x1) / 2 - dw / 2), dy = y0 + T + B;
+          px(dx - B, dy - B, dw + 2 * B, y1 - dy + B, c.line);
+          if (w.open) px(dx, dy, dw, y1 - dy, '#2a1d12');
+          else {
+            px(dx, dy, dw, y1 - dy, c.door);
+            for (let x = dx + 2 * B; x < dx + dw; x += 2 * B) px(x, dy, 1, y1 - dy, c.doorD);
+            px(dx, dy, dw, B / 2, c.doorL);
+            px(dx + dw - 2 * B, (dy + y1) / 2, B, B, '#f0c24b');
+          }
+        }
+      }
+      // crepe se il muro è danneggiato
+      if (hpR < 0.66) for (let k = 0; k < (hpR < 0.33 ? 7 : 4); k++) {
+        const rr = rng(hash(w.id, k)), cx = x0 + rr() * (x1 - x0 - B), cy = y0 + T + rr() * (y1 - y0 - T - 2 * B);
+        px(cx, cy, B / 2, B, '#1f1712'); px(cx + B / 2, cy + B, B / 2, B, '#1f1712');
+      }
+      g.fillStyle = 'rgba(31,23,18,.95)';
+      g.fillRect(x0, y0, x1 - x0, 1); g.fillRect(x0, y1 - 1, x1 - x0, 1); g.fillRect(x0, y0, 1, y1 - y0); g.fillRect(x1 - 1, y0, 1, y1 - y0);
+    }
+  }
+  function addBuildLayer() {
+    if (!map.getPane('build')) { map.createPane('build'); map.getPane('build').style.zIndex = 350; map.getPane('build').style.pointerEvents = 'none'; }
+    const Lyr = L.GridLayer.extend({ createTile(coords) { const c = document.createElement('canvas'); c.width = c.height = 256; c.className = 'gentile'; try { drawBuildTile(c, coords); } catch (e) { console.warn(e); } return c; } });
+    buildLayer = new Lyr({ pane: 'build', maxZoom: 19, minZoom: 15, keepBuffer: 2, updateWhenZooming: false }).addTo(map);
+  }
   function gridShape(type, g, e, o = {}) {
     if (g) {
       const a = fromG(g.x - 1, g.y - 1, g.z), b = fromG(g.x + 1, g.y + 1, g.z);
       return L.rectangle([[a.lat, a.lng], [b.lat, b.lng]], {
-        className: 'floor' + (o.ghost ? ' gghost' : ''), interactive: false, weight: 1,
-        color: o.bad ? '#e74c3c' : '#7a5233', fillColor: o.bad ? '#f2a79a' : '#c99a62', fillOpacity: o.ghost ? 0.55 : 0.92,
+        className: 'floor' + (o.ghost ? ' gghost' : ''), interactive: false, weight: o.ghost ? 1 : 0,
+        color: o.bad ? '#e74c3c' : '#7a5233', fillColor: o.bad ? '#f2a79a' : '#c99a62', fillOpacity: o.ghost ? 0.55 : 0, opacity: o.ghost ? 1 : 0,
       });
     }
     const [a, b] = edgeEnds(e);
     return L.polyline([[a.lat, a.lng], [b.lat, b.lng]], {
-      className: `gwall t-${type}${o.ghost ? ' gghost' : ''}${o.open ? ' open' : ''}`, weight: type === 'porta' ? 7 : 8, lineCap: 'square',
-      color: o.bad ? '#e74c3c' : WALL_COLOR[type] || '#8a5a35', opacity: o.ghost ? 0.6 : o.open ? 0.35 : 1,
+      className: `gwall t-${type}${o.ghost ? ' gghost' : ''}${o.open ? ' open' : ''}`, weight: o.ghost ? (type === 'porta' ? 7 : 8) : 16, lineCap: 'square',
+      color: o.bad ? '#e74c3c' : WALL_COLOR[type] || '#8a5a35', opacity: o.ghost ? 0.6 : 0,
       dashArray: o.open ? '3 6' : null, interactive: !o.ghost, bubblingMouseEvents: false,
     });
   }
@@ -2726,16 +2784,16 @@
   function updateSeason() {
     const sn = seasonOf(new Date(), S.pos.lat);
     if (sn !== season && running) toast(`${SEASONS[sn].icon} È arrivata la stagione: ${SEASONS[sn].name}`);
-    if (sn !== season) {
-      for (const l of [glLayer, wmGl]) if (l) l.getMaplibreMap().__pxSeason = sn;
-      if (glLayer) glLayer.getMaplibreMap().setStyle(MAPSTYLE.style(sn, curStyle() === 'pixel'), { diff: true });
-      if (wmGl) wmGl.getMaplibreMap().setStyle(MAPSTYLE.style(sn, curStyle() === 'pixel'), { diff: true });
-    }
     const changed = season !== sn;
     season = sn;
     document.body.dataset.season = sn;
-    if (changed && pixelOn() && map) applyPixel();
+    if (changed) {
+      if (baseLayer) baseLayer.redraw();
+      if (wmBase) wmBase.redraw();
+      if (map) applyPixel();
+    }
   }
+
 
   // ---------- Effetti ----------
   function fxMarker(cls, html, life, p = S.pos) {
@@ -2893,8 +2951,7 @@
     $('#worldmap').hidden = false;
     if (!wmap) {
       wmap = L.map('wm', { zoomControl: true, attributionControl: true, minZoom: 3, maxZoom: 18 }).setView([S.pos.lat, S.pos.lng], 15);
-      if (glLayer) { wmGl = L.maplibreGL({ style: glStyle(), className: 'gioco', fadeDuration: 0 }).addTo(wmap); PIX.attach(wmGl.getMaplibreMap(), season); }
-      else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(wmap);
+      wmBase = GEN.layer({ season: () => season, decor: false }).addTo(wmap);
       wmap.attributionControl.setPrefix(false);
       wmLayer = L.layerGroup().addTo(wmap);
       wmap.on('click', ev => {
@@ -3025,17 +3082,15 @@
     modal(`<h2>Menu</h2>
       <label class="switch"><input type="checkbox" id="gpsToggle" ${S.gps ? 'checked' : ''}> <span>Modalità GPS: ti muovi camminando davvero</span></label>
       <label class="switch"><input type="checkbox" id="wxToggle" ${S.opt.realWeather ? 'checked' : ''}> <span>Meteo reale della tua zona</span></label>
-      <label class="field">Stile della mappa <select id="mapStyle">${Object.entries(MAP_STYLES).map(([k, m]) => `<option value="${k}" ${S.opt.mapStyle === k ? 'selected' : ''}>${m.name} · ${m.note}</option>`).join('')}</select></label>
       <label class="switch"><input type="checkbox" id="bigToggle" ${S.opt.big ? 'checked' : ''}> <span>Pulsanti grandi</span></label>
       <label class="switch"><input type="checkbox" id="leftToggle" ${S.opt.left ? 'checked' : ''}> <span>Mancini: joystick a destra, pulsanti a sinistra</span></label>
       <label class="switch"><input type="checkbox" id="sndToggle" ${S.opt.sound ? 'checked' : ''}> <span>Suoni</span></label>
       <label class="switch"><input type="checkbox" id="vibToggle" ${S.opt.vib ? 'checked' : ''}> <span>Vibrazione (solo telefoni Android)</span></label>
       <p class="note">Giorno ${S.day} · Strutture costruite: ${S.structs.length} · <b>Versione ${GAME_VERSION} beta</b></p>
-      <p class="note">Mappa © OpenStreetMap contributors. Dati reali di parchi, acque e fontanelle da OpenStreetMap.</p>`,
+      <p class="note">Il mondo è generato dal gioco: uguale per tutti, infinito, anche senza rete.</p>`,
       [['Riprendi', null, 'primary'], ['📖 Diario', openDiary], ['☁️ Online', openAccount], ['🏆 Record', showRecords], ['🆕 Novità', showNews], ['Guida', showGuide], ['Torna a casa', goHome], ['Nuova partita', confirmReset, 'danger']]);
     $('#gpsToggle').onchange = ev => setGps(ev.target.checked);
     $('#wxToggle').onchange = ev => { S.opt.realWeather = ev.target.checked; updateWeather(true); };
-    $('#mapStyle').onchange = ev => { S.opt.mapStyle = ev.target.value; setBaseLayer(); applyPixel(); if (pixelOn()) PIX.bake().then(() => { if (pixelOn()) applyPixel(); }); };
     $('#bigToggle').onchange = ev => { S.opt.big = ev.target.checked; applyUiOpts(); };
     $('#leftToggle').onchange = ev => { S.opt.left = ev.target.checked; applyUiOpts(); };
     $('#sndToggle').onchange = ev => { S.opt.sound = SFX.on = ev.target.checked; };
@@ -3193,63 +3248,12 @@
     playerEl = $('#player');
     refreshPlayer(true);
   }
-  // ---- fondo mappa: vettoriale (MapLibre) oppure a immagini ----
-  let baseLayer = null, glLayer = null, glFailed = false, baseToken = 0, glLoading = null;
-  const hasWebGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
-  function loadGL() {
-    if (window.maplibregl && L.maplibreGL) return Promise.resolve();
-    if (glLoading) return glLoading;
-    const add = (tag, attrs) => new Promise((ok, ko) => { const el = document.createElement(tag); Object.assign(el, attrs); el.onload = ok; el.onerror = ko; document.head.appendChild(el); });
-    glLoading = add('link', { rel: 'stylesheet', href: 'vendor/maplibre/maplibre-gl.css' }).catch(() => {})
-      .then(() => add('script', { src: 'vendor/maplibre/maplibre-gl.js' }))
-      .then(() => add('script', { src: 'vendor/maplibre/leaflet-maplibre-gl.js' }));
-    glLoading.catch(() => { glLoading = null; });
-    return glLoading;
-  }
-  const curStyle = () => MAP_STYLES[S.opt.mapStyle] ? S.opt.mapStyle : 'pixel';
-  const glStyle = () => MAPSTYLE.style(season, curStyle() === 'pixel');
-  const useGL = () => MAP_STYLES[curStyle()].gl && hasWebGL && !glFailed;
-  function rasterLayer(st) {
-    const osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    // crossOrigin: le immagini si possono salvare per giocare offline
-    if (st === 'rilievi') return L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-      subdomains: 'abc', maxZoom: 19, maxNativeZoom: 17, keepBuffer: 4, className: 'topo',
-      attribution: osm + ' · © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
-    });
-    if (st === 'chiara') return L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, crossOrigin: 'anonymous', className: 'chiara',
-      attribution: osm + ' · © <a href="https://carto.com/attributions">CARTO</a>',
-    });
-    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, maxNativeZoom: 19, keepBuffer: 4, crossOrigin: 'anonymous', className: st === 'classica' ? 'classica' : 'natura',
-      attribution: osm,
-    });
-  }
-  function glFallback(why) {
-    if (glFailed) return;
-    glFailed = true;
-    toast(`${why}: uso la mappa a immagini`, 'warn');
-    setBaseLayer();
-  }
+  // ---- fondo mappa: il mondo generato, disegnato in pixel art ----
+  let baseLayer = null;
   function setBaseLayer() {
     if (baseLayer) baseLayer.remove();
-    baseLayer = null; glLayer = null;
-    TERRAIN.useVector(null);
-    const token = ++baseToken;
-    const st = curStyle();
-    if (!useGL()) { baseLayer = rasterLayer(st === 'pixel' ? 'natura' : st).addTo(map); return; }
-    loadGL().then(() => {
-      if (token !== baseToken) return;
-      const layer = L.maplibreGL({ style: glStyle(), className: 'gioco', fadeDuration: 0, maxTileCacheSize: 300, padding: 0.15 });
-      baseLayer = glLayer = layer.addTo(map);
-      const gl = layer.getMaplibreMap();
-      PIX.attach(gl, season);
-      let ok = false;
-      TERRAIN.useVector(p => MAPSTYLE.terrainAt(gl, p));
-      gl.once('load', () => { ok = true; });
-      gl.on('error', ev => { console.warn('mappa', ev && ev.error && ev.error.message); if (!ok && token === baseToken) glFallback('La mappa vettoriale non risponde'); });
-      setTimeout(() => { if (!ok && token === baseToken) glFallback('La mappa vettoriale ci mette troppo'); }, 15000);
-    }).catch(() => { if (token === baseToken) glFallback('Non riesco a caricare la mappa vettoriale'); });
+    baseLayer = GEN.layer({ season: () => season }).addTo(map);
+    if (!buildLayer) addBuildLayer();
   }
 
   function applyUiOpts() {
@@ -3258,6 +3262,8 @@
   }
   function startGame(state, isNew) {
     S = migrate(state);
+    // il mondo è cambiato: se la partita era su quello che ora è un lago, torni a riva
+    if (TERRAIN.isWater(S.pos) && !owns('zattera') && !owns('barca')) { S.pos = GEN.findLand(S.pos); if (TERRAIN.isWater(S.home)) S.home = { ...S.pos }; }
     gridDirty();
     applyUiOpts();
     document.body.classList.toggle('pixel', pixelOn());
@@ -3295,7 +3301,7 @@
         <ul class="howto">
           <li>Tocca la mappa o usa la levetta per camminare.</li>
           <li>Tocca alberi 🌳, rocce 🪨 ed erba 🌿 per raccogliere.</li>
-          <li>Bevi all'acqua 💧 e alle fontanelle ⛲ vere, mangia bacche 🫐.</li>
+          <li>Bevi alle sorgenti 💧 sulle rive e alle fontanelle ⛲, mangia bacche 🫐.</li>
           <li>Prima di notte costruisci un falò 🔥: i lupi 🐺 temono il fuoco.</li>
           <li>Segui le missioni 📜 in alto.</li>
         </ul>
@@ -3327,7 +3333,7 @@
     };
   }
   function newGame(pos) {
-    const go = () => startGame(newState(pos), true);
+    const go = () => startGame(newState(GEN.findSpawn(pos)), true);
     if (loadSave()) {
       modal('<h2>Nuova partita?</h2><p>C\'è già una partita salvata su questo telefono: verrà sovrascritta.</p>',
         [['Annulla'], ['Ricomincia', go, 'danger']]);
@@ -3351,7 +3357,7 @@
     $('#placeOk').onclick = confirmPlace;
     $('#placeNo').onclick = () => { cancelPlace(); $('#placeNo').textContent = 'Annulla'; };
     $('#worldmap').addEventListener('click', onWorldMapClick);
-    addEventListener('offline', () => running && toast('📴 Sei offline: giochi con la mappa già vista. I salvataggi restano sul telefono', 'warn'));
+    addEventListener('offline', () => running && toast('📴 Sei offline: il gioco continua, i salvataggi restano sul telefono', 'warn'));
     addEventListener('online', () => running && toast('📶 Di nuovo online'));
     try { for (const k of Object.keys(localStorage)) if (k.startsWith('shg-osm3-')) localStorage.removeItem(k); } catch (e) { /* */ }
     $('#tutSkip').onclick = () => { S.tut = TUTORIAL.length; $('#tut').hidden = true; $('#tutArrow').hidden = true; toast('Tutorial saltato: segui le missioni 📜'); };
@@ -3371,6 +3377,6 @@
   boot();
 
   // per i test
-  window.__shg = { checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get gl() { return glLayer && glLayer.getMaplibreMap(); }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { get map() { return map; }, gridDirty, checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get base() { return baseLayer; }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.15.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.16.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,15 @@ Versione attuale: **0.15.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.16.0 · Mondo tutto nuovo
+
+- Addio mappe reali: il mondo ora è generato dal gioco, con prati, boschi, campi, laghi, fiumi, spiagge, rocce, ghiacciai e sentieri
+- Il mondo è sempre lo stesso per la stessa partenza e cambia con le stagioni (fiori d’estate, foglie arancioni d’autunno, neve d’inverno)
+- Risorse, animali e luoghi da esplorare nascono in base al terreno: bacche nei prati, legna nel bosco, pietra e ferro tra le rocce, sorgenti sulle rive
+- Nuove meraviglie con nomi inventati da scoprire
+- Casa in pixel art: pavimento in tavole di legno, pareti vere in tronchi o pietra, porta con cornice e pomello, crepe sui muri danneggiati
+- Il gioco funziona anche senza rete: la mappa non va più scaricata
 
 ## 0.15.0 · Tutto in pixel
 
