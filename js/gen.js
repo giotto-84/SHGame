@@ -58,10 +58,17 @@ const GEN = (() => {
     if (riv < 0.022 && e < 0.42) return { t: 'acqua', k: 'water', e };
     if (e < -0.245 || (riv < 0.03 && e < 0.42 && e > -0.05 && fbm(u / 90, v / 90, 1, SEED + 33) > 0.2)) return { t: 'sabbia', k: 'sand', e };
     if (e > 0.62) return { t: 'ghiaccio', k: 'snow', e };
-    if (e > 0.44) return { t: 'roccia', k: 'rock', e };
+    if (e > 0.4) return { t: 'roccia', k: 'rock', e };
+    // collinette rocciose sparse: il ferro non è mai troppo lontano
+    if (e > -0.2 && riv > 0.05 && fbm(u / 210 + 31, v / 210 - 17, 3, SEED + 21) > 0.47) return { t: 'roccia', k: 'rock', e };
     const path = Math.abs(fbm(u / 800 + 7, v / 800 - 3, 3, SEED + 5));
     if (path < 0.011) return { t: 'strada', k: 'path', e };
-    const m = fbm(wu / 650 + 100, wv / 650 - 50, 4, SEED + 1) + (e > 0.25 ? 0.12 : 0);
+    // bordi mossi: senza questo i boschi seguirebbero le righe dritte della griglia del rumore
+    const ju = wu + fbm(u / 34, v / 34, 2, SEED + 51) * 26, jv = wv + fbm(u / 34 + 9, v / 34 - 5, 2, SEED + 52) * 26;
+    const m = fbm(ju / 650 + 100, jv / 650 - 50, 4, SEED + 1) + (e > 0.25 ? 0.12 : 0);
+    // paludi nelle terre basse e lungo i fiumi lenti
+    if ((e < -0.06 || riv < 0.06) && e < 0.15 && fbm(ju / 380 - 60, jv / 380 + 25, 3, SEED + 15) > 0.16) return { t: 'palude', k: 'swamp', e };
+    if (m > 0.3) return { t: 'fitto', k: 'deep', e };
     if (m > 0.1) return { t: 'bosco', k: 'forest', e };
     if (fbm(u / 420 - 20, v / 420 + 60, 3, SEED + 7) > 0.32 && m < -0.05) return { t: 'campi', k: 'farm', e };
     return { t: 'prato', k: fbm(u / 120, v / 120, 2, SEED + 11) > 0.3 ? 'meadow' : 'grass', e };
@@ -84,8 +91,10 @@ const GEN = (() => {
   };
   function relief(p) {
     const { u, v } = toM(p);
-    const a = at(p) === 'acqua' ? alt(u, v) : Math.max(2, alt(u, v)), ex = alt(u + 20, v), ny = alt(u, v + 20);
-    return { alt: a, slope: { x: (ex - a) / 20, y: (ny - a) / 20 } };
+    const a = alt(u, v), ex = alt(u + 20, v), ny = alt(u, v + 20);
+    // in pianura si cammina bene: la salita si sente solo sulle colline e in montagna
+    const k = 0.07 * Math.max(0, Math.min(1, (a - 130) / 220)), c = x => Math.max(-0.3, Math.min(0.3, x * k));
+    return { alt: at(p) === 'acqua' ? 0 : Math.max(2, a), slope: { x: c((ex - a) / 20), y: c((ny - a) / 20) } };
   }
   // il punto di terra più vicino (per non nascere in un lago)
   // il punto più vicino con un terreno adatto (per non nascere in un lago o nel fitto del bosco)
@@ -132,7 +141,7 @@ const GEN = (() => {
       // rive: schiuma chiara sull'acqua, bordo scuro sotto la terra (effetto rilievo)
       if (c.t === 'acqua' && up.t !== 'acqua') rgb = season === 'inverno' ? [220, 232, 238] : [150, 196, 226];
       else if (c.t !== 'acqua' && dn.t === 'acqua') rgb = [90, 70, 46];
-      else if (c.t === 'bosco' && dn.t !== 'bosco' && dn.t !== 'acqua') rgb = rgb.map(x => x * 0.72);
+      else if ((c.t === 'bosco' || c.t === 'fitto') && dn.t !== 'bosco' && dn.t !== 'fitto' && dn.t !== 'acqua') rgb = rgb.map(x => x * 0.72);
       else if (c.t === 'roccia' && dn.t !== 'roccia' && dn.t !== 'ghiaccio') rgb = [92, 88, 80];
       for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) {
         const o = (((j - 1) * B + y) * 256 + (i - 1) * B + x) * 4;

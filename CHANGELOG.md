@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.16.1 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.17.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,22 @@ Versione attuale: **0.16.1 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.17.0 · Un mondo da scoprire
+
+- Nuovi territori: bosco fitto e buio (tanto legno e funghi, ma lupi anche di giorno), palude con canne e rane, colline rocciose con miniere di ferro
+- Punti di riferimento da scoprire: torri, mulini, querce secolari, cerchi di pietre, statue e fari. Restano sulla mappa e ti aiutano a orientarti
+- Bussola sul bordo dello schermo: direzione di casa, del capitolo e del luogo più vicino. Tocca per andarci
+- Primo capitolo: ripara il vecchio faro. Quando si accende tiene lontani i lupi e ci puoi viaggiare dalla mappa
+- La casa ha il tetto: da fuori si vede chiusa (con il camino che fuma), quando entri il tetto sparisce e la vista si avvicina
+- Mobili utili: camino, tavolo, dispensa, tappeto e finestre. Dormire in una casa accogliente ti fa imparare più in fretta il giorno dopo
+- Ponti di legno per attraversare fiumi e laghi
+- Raccolta più viva: schegge, alberi che cadono, oggetti che volano nello zaino
+- Notte più leggibile: avviso prima del buio, occhi dei lupi che brillano, colpi alla porta durante gli assedi
+- Il cane avvisa quando arrivano i lupi, trova oggetti e porta 3 spazi in più
+- Dove passi spesso si forma un sentiero, su cui cammini più veloce
+- Tutorial più corto: 6 passi da giocare, senza finestre da leggere
+- Correzioni: in pianura non risulta più tutto ripido (e non rallenti), bordi dei boschi più naturali, ferro più vicino alla partenza, avvisi più piccoli
 
 ## 0.16.1 · Ritocchi al mondo
 

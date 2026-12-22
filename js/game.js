@@ -76,7 +76,8 @@
     }
     s.c.trades = s.c.trades || 0;
     s.pins = s.pins || [];
-    s.found = s.found || [];
+    s.found = (s.found || []).filter(f => f.t !== 'meraviglia' || String(f.id).startsWith('lm'));   // i vecchi luoghi famosi non esistono più
+    s.trail = s.trail || {};
     s.rec = s.rec || {};
     if (s.tut === undefined) s.tut = 99;   // le partite già iniziate saltano il tutorial
     s.xp = s.xp || {};
@@ -165,8 +166,9 @@
     return v;
   }
   const lv = sk => levelOf(S.xp[sk] || 0);
+  const PET_SLOTS = 3;   // il cane porta qualcosa per te
   function capacity(eq = S.eq) {
-    return BASE_SLOTS + (eq.zaino ? ITEMS[eq.zaino].slots : 0);
+    return BASE_SLOTS + (eq.zaino ? ITEMS[eq.zaino].slots : 0) + (S.pet && !(S.pet.down > now()) ? PET_SLOTS : 0);
   }
   function armorCut() { return Math.min(0.6, gear('armor') * 0.04); }
   function hurtPlayer(dmg) {
@@ -179,6 +181,7 @@
     const before = lv(sk);
     const ring = S.eq.accessorio && ITEMS[S.eq.accessorio].xpMul;
     if (ring) n *= ring;
+    if (S.rested && S.rested.day === S.day) n *= 1 + S.rested.n * 0.05;   // hai dormito in una casa accogliente
     S.xp[sk] = (S.xp[sk] || 0) + n;
     const after = lv(sk);
     if (after > before) {
@@ -246,7 +249,7 @@
     setHudIcons();
     if (!$('#sheet').hidden) renderSheet();
     if (petE) { petE.marker.remove(); petE = null; }   // il cane si ridisegna al prossimo passo
-    for (const e of ents.values()) if (e.marker && !(e.ref && (e.ref.g || e.ref.e))) show(e, false);
+    for (const e of ents.values()) if (e.marker && !(e.ref && (e.ref.g || e.ref.e || e.ref.b))) show(e, false);
     playerKey = '';
     refreshPlayer(true);
     updateVisibility();
@@ -302,11 +305,11 @@
     return e.kind === 'node' ? NODES[e.type] : e.kind === 'animal' ? ANIMALS[e.type] : STRUCTS[e.type];
   }
   function nearStruct(type, p = S.pos, r = STATION_RANGE) {
-    return S.structs.some(s => s.type === type && !s.out && dist(s, p) <= r);
+    return S.structs.some(s => (s.type === type || (type === 'falo' && s.type === 'camino')) && !s.out && dist(s, p) <= r);
   }
   function nearLight(p, extra = 0) {
     return S.structs.some(s => (s.type === 'falo' && !s.out && dist(s, p) <= 28 + extra) ||
-      (s.type === 'torcia' && !s.out && dist(s, p) <= 12 + extra));
+      ((s.type === 'torcia' || s.type === 'camino') && !s.out && dist(s, p) <= 12 + extra)) || chapterLight(p);
   }
   const maxDur = k => S.durMax[k] || DURABILITY[k];
   function durOf(k) { return S.dur[k] ?? maxDur(k); }
@@ -343,6 +346,7 @@
   }
   function entName(e) {
     const d = defOf(e);
+    if (e.look && e.name) return e.name;
     return e.name ? `${d.name} · ${e.name}` : d.name;
   }
   function weaponDmg() {
@@ -417,22 +421,25 @@
     const e = ents.get('s' + s.id);
     if (e && e.marker) { show(e, false); show(e, true); }
   }
+  // disegni grandi, che si vedono da lontano
+  const BIG = { lm_torre: 112, lm_quercia: 128, lm_faro: 128, lm_faroAcceso: 128, lm_cerchio: 104, lm_mulino: 122, lm_statua: 108, miniera: 80 };
   function makeMarker(e) {
-    if (e.kind === 'struct' && e.ref && (e.ref.g || e.ref.e)) {
-      const m = gridShape(e.type, e.ref.g, e.ref.e, { open: e.ref.open });
+    if (e.kind === 'struct' && e.ref && (e.ref.g || e.ref.e || e.ref.b)) {
+      const m = gridShape(e.type, e.ref.g || e.ref.b, e.ref.e, { open: e.ref.open });
       if (e.ref.e) m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); onEntityTap(e); });
       return m;
     }
     const d = defOf(e);
-    const px = pixelOn() && PIX.sprite(e.type, season);
+    const look = e.look ? 'lm_' + e.look : e.type, big = BIG[look];
+    const px = pixelOn() && PIX.sprite(look, season);
     const pic = px || art(e.type);
-    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}${px ? ' px' : ''}`;
-    const size = px ? (e.type === 'pino' || e.type === 'albero' ? 72 : e.kind === 'struct' ? 58 : 50)
-      : d.landmark ? 66 : e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46;
+    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}${px ? ' px' : ''}${big ? ' big' : ''}${isGone(e) ? ' spent' : ''}`;
+    const size = big || (px ? (e.type === 'pino' || e.type === 'albero' ? 72 : e.type === 'rana' || e.type === 'fungo' ? 36 : e.type === 'canne' ? 62 : d.home ? 48 : e.kind === 'struct' ? 58 : 50)
+      : d.landmark ? 66 : e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46);
     const crop = e.type === 'orto' && e.ref.crop ? `<em class="crop">${CROPS[e.ref.crop].icon}</em>` : '';
     const m = L.marker([e.lat, e.lng], {
       icon: L.divIcon({ className: cls, html: `<span>${pic || d.icon}</span>${crop}<i class="hp"><b></b></i>`, iconSize: [size, size], iconAnchor: [size / 2, size * (px ? 0.94 : 0.8)] }),
-      keyboard: false, riseOnHover: false, zIndexOffset: d.floor ? -2000 : 0,
+      keyboard: false, riseOnHover: false, zIndexOffset: d.floor || d.rug ? -2000 : 0,
     });
     m.on('click', ev => { if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent); onEntityTap(e); });
     return m;
@@ -500,7 +507,7 @@
   }
 
   function updateVisibility() {
-    const t = now(), hilly = !!(rel && rel.alt >= 300);
+    const t = now();
     for (const [id, until] of Object.entries(S.dep)) if (until <= t) delete S.dep[id];
     for (const e of ents.values()) {
       if (e.kind === 'animal' && e.dead && !S.dep[e.id] && !e.wolf) {
@@ -517,15 +524,18 @@
           }
         }
       }
-      // le grotte generate si vedono solo in montagna o tra le rocce
-      if (e.mountain) e.hide = !(hilly || TERRAIN.at(e) === 'roccia');
-      show(e, !isGone(e) && dist(e, S.pos) < VIEW_RANGE);
+      // niente erba o cespugli sul pavimento di casa
+      if (e.kind === 'node') e.hide = !!houseAt(e);
+      // i luoghi già esplorati restano al loro posto, un po' spenti
+      const stays = e.kind === 'node' && NODES[e.type].explore && !e.hide && !e.sunk, gone = isGone(e);
+      show(e, (!gone || stays) && dist(e, S.pos) < VIEW_RANGE);
+      if (stays && e.marker && e.marker.getElement()) e.marker.getElement().classList.toggle('spent', gone);
     }
   }
 
   // ---------- Input ----------
   function onEntityTap(e) {
-    if (isGone(e)) return;
+    if (isGone(e)) return NODES[e.type] && NODES[e.type].explore ? toast(`${entName(e)}: l'hai già esplorato, torna più avanti`) : undefined;
     if (e.remote) return toast(`${STRUCTS[e.type].name} di ${e.nick}`);
     if (S.gps && dist(e, S.pos) > GPS_RANGE) {
       toast(`Avvicinati: ${entName(e)} è a ${Math.round(dist(e, S.pos))} m`);
@@ -674,8 +684,10 @@
         SFX.play('pickup');
         S.dep[e.id] = now() + d.respawn * 1000 * (season === 'primavera' ? 0.75 : 1);
         S.energy = Math.max(0, S.energy - 2);
-        show(e, false);
+        gatherFx(e, items);
+        if (d.explore) { const el = e.marker && e.marker.getElement(); if (el) el.classList.add('spent'); } else show(e, false);
         floatText('+' + itemsText(items));
+        chapterFound(e);
       }, tool);
     } else if (e.kind === 'animal') {
       if (attackCd > 0) return;
@@ -704,7 +716,7 @@
       target = null;
     }
   }
-  const GATHER_SFX = { albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush',
+  const GATHER_SFX = { canne: 'grass', fungo: 'grass', miniera: 'metal', grotta: 'stone', albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush',
     rottami: 'metal', rovine: 'stone', magazzino: 'bush', farmacia: 'bush' };
   function startGather(e, dur, done, tool) {
     gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1, tool };
@@ -791,15 +803,17 @@
     }
     if (sd.trap) return toast(`Trappola: ancora ${s.uses} colpi`);
     if (sd.event) return eventAction(e);
+    if (sd.chapter) return chapterAction();
     switch (s.type) {
       case 'tenda': return sleep(s);
       case 'orto': return ortoAction(s);
       case 'letto': return sleep(s);
-      case 'falo': case 'banco': case 'fornace':
+      case 'tavolo': return openSheet('inv');
+      case 'falo': case 'banco': case 'fornace': case 'camino':
         return openSheet('craft');
       case 'mercante':
         return openTrade();
-      case 'cassa': case 'armadio':
+      case 'cassa': case 'armadio': case 'dispensa':
         chestId = s.id;
         return openSheet('chest');
       case 'pollaio': {
@@ -923,9 +937,12 @@
       S.hp = Math.min(100, S.hp + (bed ? 50 : 30) + (floor ? 10 : 0));
       if (floor) { S.food = Math.min(100, S.food + 5); S.water = Math.min(100, S.water + 5); }
       S.c.nights++;
+      const cozy = comfort(houseAt(s));
+      S.rested = cozy ? { day: S.day, n: cozy } : null;
       addXp('vita', 15);
       clearWolves();
       fadeScreen();
+      if (cozy) toast(`🏡 Casa accogliente (${cozy}/${COZY.length}): oggi impari il ${cozy * 5}% più in fretta`, 'quest');
       toast(`Buongiorno! Giorno ${S.day}${homeOk(s) ? ' · hai dormito a casa 🏠' : s.type === 'letto' ? ' · hai dormito benissimo 🛏️' : ''}`);
     } else {
       S.time = Math.min(S.time + 1 / 24, 0.5833); // massimo fino alle 20:00
@@ -934,6 +951,12 @@
       toast('Hai riposato un\'ora. Il punto di rinascita è qui.');
     }
     save();
+  }
+  // quanto è accogliente la casa: conta i tipi diversi di mobili
+  const COZY = ['letto', 'camino', 'tavolo', 'dispensa', 'tappeto', 'finestra', 'armadio'];
+  function comfort(h) {
+    if (!h || !h.ok) return 0;
+    return COZY.filter(k => S.structs.some(s => s.type === k && (s.e ? h.walls.includes(s) : houseAt(s) === h))).length;
   }
   function fadeScreen() {
     const f = $('#fade');
@@ -956,13 +979,14 @@
     S.inv[id]--;
     if (S.inv[id] <= 0) delete S.inv[id];
     const u = it.use;
-    if (u.food) S.food = clamp(S.food + u.food, 0, 100);
+    const table = u.food && S.structs.some(s => s.type === 'tavolo' && dist(s, S.pos) < 12);
+    if (u.food) S.food = clamp(S.food + u.food * (table ? 1.25 : 1), 0, 100);
     if (u.water) S.water = clamp(S.water + u.water, 0, 100);
     if (u.hp) S.hp = clamp(S.hp + u.hp, 0, 100);
     if (it.cure && S.sick > 0) { S.sick = 0; toast('💊 Stai meglio: sei guarito!', 'quest'); }
     else if (SICK_RISK[id] && Math.random() < SICK_RISK[id] * (P('pelleDura') ? 0.7 : 1)) getSick(id === 'marcio' ? 'il cibo era marcio' : `${it.name.toLowerCase()} crudo`);
     SFX.play(it.verb === 'Bevi' ? 'drink' : it.verb === 'Mangia' ? 'eat' : 'pickup');
-    floatText(`${it.icon} ${it.verb.toLowerCase()}`);
+    floatText(`${it.icon} ${it.verb.toLowerCase()}${table ? ' a tavola +25%' : ''}`);
     renderSheet();
   }
   function craft(r) {
@@ -973,6 +997,10 @@
     pay(r.in);
     if (!fitsAll(r.out)) { S.inv = backup; S.flask = flask; SFX.play('error'); return toast('Zaino pieno: fai spazio prima di creare', 'warn'); }
     addItems(r.out);
+    if (r.needs === 'falo' && ITEMS[Object.keys(r.out)[0]].use && Math.random() < 0.2 && fitsAll(r.out) && S.structs.some(s => s.type === 'camino' && dist(s, S.pos) < 14)) {
+      addItems(r.out);
+      setTimeout(() => toast('🍽️ Il camino rende: una porzione in più!', 'quest'), 350);
+    }
     S.stats.crafted++;
     const id = Object.keys(r.out)[0];
     inc(S.c.craft, id);
@@ -999,8 +1027,8 @@
   const gk = (z, x, y) => z + '|' + x + ':' + y;
   // banda di latitudine della griglia: quella dei pavimenti vicini, così tutto combacia
   function gridZ(p) {
-    const f = S.structs.find(t => t.g && dist(t, p) < 120);
-    return f ? f.g.z : Math.round(p.lat * 100) / 100;
+    const f = S.structs.find(t => (t.g || t.b) && dist(t, p) < 120);
+    return f ? (f.g || f.b).z : Math.round(p.lat * 100) / 100;
   }
   function cellOfP(p, z) { const g = toG(p, z); return { x: 2 * Math.round(g.X / 2), y: 2 * Math.round(g.Y / 2), z }; }
   let gridCache = null;
@@ -1008,7 +1036,9 @@
   function grid() {
     if (gridCache) return gridCache;
     const floors = new Map(), edges = new Map();
+    const bridges = new Map();
     for (const t of S.structs) {
+      if (t.b) bridges.set(gk(t.b.z, t.b.x, t.b.y), t);
       if (t.g) floors.set(gk(t.g.z, t.g.x, t.g.y), t);
       if (t.e && t.hp > 0) edges.set(gk(t.e.z, t.e.x, t.e.y), t);
     }
@@ -1041,7 +1071,7 @@
       h.sealed = h.ok && doors.every(d => !d.open);     // porte chiuse: i nemici restano fuori
       houses.push(h);
     }
-    return (gridCache = { floors, edges, houses });
+    return (gridCache = { floors, edges, houses, bridges });
   }
   function houseAt(p) {
     if (!S.structs.length) return null;
@@ -1051,11 +1081,19 @@
     }
     return null;
   }
+  // sei su un ponte?
+  function onBridge(p) {
+    const B = grid().bridges;
+    if (!B.size) return false;
+    for (const t of B.values()) { if (dist(t, p) > CELL) continue; const c = cellOfP(p, t.b.z); if (c.x === t.b.x && c.y === t.b.y) return true; }
+    return false;
+  }
   const homeOk = p => { const h = houseAt(p); return !!(h && h.ok); };
   // dove si aggancia un pavimento o un muro
   function snapFor(type, p) {
     const d = STRUCTS[type];
     if (d.floor) { const c = cellOfP(p, gridZ(p)); return { p: fromG(c.x, c.y, c.z), g: c }; }
+    if (d.bridge) { const c = cellOfP(p, gridZ(p)); return { p: fromG(c.x, c.y, c.z), b: c }; }
     if (d.wall) {
       const G = grid(), z = gridZ(p), g = toG(p, z);
       let best = null, bd = 3.2;   // circa una cella e mezza
@@ -1089,7 +1127,16 @@
   let buildLayer = null, buildT = 0;
   const buildRedraw = () => {
     if (!buildLayer || buildT) return;
-    buildT = setTimeout(() => { buildT = 0; if (buildLayer) buildLayer.redraw(); }, 120);
+    buildT = setTimeout(() => {
+      buildT = 0;
+      if (!buildLayer) return;
+      // ridisegna le piastrelle già a schermo, senza farle sparire
+      for (const t of Object.values(buildLayer._tiles || {})) {
+        t.el.getContext('2d').clearRect(0, 0, 256, 256);
+        try { drawBuildTile(t.el, t.coords); } catch (e) { console.warn(e); }
+      }
+      drawRoofs();
+    }, 60);
   };
   const PLANK = ['#d4a970', '#c89c64', '#ddb47c'], SEAM = '#8a6038';
   const WALLC = {
@@ -1103,6 +1150,37 @@
     const B = 4, px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
     const sn = v => Math.round(v / B) * B;
     const G = grid();
+    // sentieri: dove passi spesso l'erba si consuma
+    for (const [k, n] of Object.entries(S.trail)) {
+      if (n < TRAIL_MIN) continue;
+      const [tx, ty] = k.split(':').map(Number), q = P(trailLL(tx, ty));
+      if (q.x < -30 || q.x > 286 || q.y < -30 || q.y > 286) continue;
+      const w = Math.abs(P(trailLL(tx + 1, ty)).x - q.x), r = Math.max(B, w * (n >= TRAIL_MIN + 3 ? 0.72 : 0.5));
+      for (let y = sn(q.y - r); y < q.y + r; y += B) for (let x = sn(q.x - r); x < q.x + r; x += B) {
+        const dd = Math.hypot(x + B / 2 - q.x, y + B / 2 - q.y) / r, h = hash(x + ox, y + oy) % 100;
+        if (dd > 1 || (dd > 0.6 && h < 45)) continue;
+        px(x, y, B, B, season === 'inverno' ? (h < 30 ? '#a58f6c' : '#b7a27e') : (h < 25 ? '#84703c' : h < 60 ? '#8f7a45' : '#98834c'));
+      }
+    }
+    // ponti: assi sull'acqua, con i corrimano sui lati liberi
+    for (const t of G.bridges.values()) {
+      const { x: bx, y: by, z: bz } = t.b, a = P(fromG(bx - 1, by + 1, bz)), b = P(fromG(bx + 1, by - 1, bz));
+      if (b.x < -8 || a.x > 264 || b.y < -8 || a.y > 270) continue;
+      const near = (dx, dy) => G.bridges.has(gk(bz, bx + dx, by + dy));
+      const land = (dx, dy) => near(dx, dy) || !TERRAIN.isWater(fromG(bx + dx * 0.75, by + dy * 0.75, bz));
+      const across = (land(2, 0) ? 1 : 0) + (land(-2, 0) ? 1 : 0) >= (land(0, 2) ? 1 : 0) + (land(0, -2) ? 1 : 0);   // direzione del cammino
+      const x0 = sn(a.x), y0 = sn(a.y), x1 = sn(b.x), y1 = sn(b.y);
+      g.fillStyle = 'rgba(10,30,50,.35)'; g.fillRect(x0, y1, x1 - x0, 2 * B);
+      for (let y = y0; y < y1; y += B) for (let x = x0; x < x1; x += B) {
+        const i = Math.floor((across ? x + ox : y + oy) / B);
+        px(x, y, B, B, i % 3 === 0 ? '#7a5233' : PLANK[hash(Math.floor(i / 3), bx) % 3]);
+      }
+      const rail = '#5a3b22';
+      if (!near(0, 2) && across) px(x0, y0, x1 - x0, B, rail);
+      if (!near(0, -2) && across) px(x0, y1 - B, x1 - x0, B, rail);
+      if (!near(-2, 0) && !across) px(x0, y0, B, y1 - y0, rail);
+      if (!near(2, 0) && !across) px(x1 - B, y0, B, y1 - y0, rail);
+    }
     // pavimenti: tavole di legno chiaro sfalsate
     for (const f of G.floors.values()) {
       const a = P(fromG(f.g.x - 1, f.g.y + 1, f.g.z)), b = P(fromG(f.g.x + 1, f.g.y - 1, f.g.z));
@@ -1138,7 +1216,7 @@
     const walls = [...G.edges.values()].sort((u, v) => v.e.y - u.e.y || (u.e.x % 2) - (v.e.x % 2));
     for (const w of walls) {
       const [e1, e2] = edgeEnds(w.e).map(P);
-      const c = WALLC[w.type] || WALLC.muro, hpR = w.hp / wallMax(w);
+      let c = WALLC[w.type] || WALLC.muro; const hpR = w.hp / wallMax(w);
       const vertical = w.e.x % 2 !== 0;
       let x0, x1, y0, y1;
       if (vertical) { x0 = sn((e1.x + e2.x) / 2 - T / 2); x1 = x0 + T; y0 = sn(Math.min(e1.y, e2.y) - H); y1 = sn(Math.max(e1.y, e2.y)); }
@@ -1149,6 +1227,7 @@
         // dall'alto si vede la cima del muro; in fondo (a sud) la sua faccia
         const fy = y1 - H;
         const isDoor = w.type === 'porta';
+        if (w.type === 'finestra') c = { ...c, cap: '#a9d6ea', capD: '#c99a62' };
         px(x0, y0, x1 - x0, fy - y0, isDoor ? (w.open ? 'rgba(30,20,12,.5)' : c.door) : c.cap);
         px(x0, y0, B / 2, fy - y0, isDoor ? c.doorL : c.capD);
         if (isDoor) {
@@ -1162,6 +1241,12 @@
       } else {
         px(x0, y0, x1 - x0, T, c.cap); px(x0, y0 + T - B / 2, x1 - x0, B / 2, c.capD);
         face(w, c, x0, y0 + T, x1, y1);
+        if (w.type === 'finestra') {
+          const ww = sn((x1 - x0) * 0.5), wx = sn((x0 + x1) / 2 - ww / 2), wy = y0 + T + B, wh = Math.max(2 * B, y1 - wy - 2 * B);
+          px(wx - B, wy - B / 2, ww + 2 * B, wh + B, c.end);
+          px(wx, wy, ww, wh, isNight() ? '#ffd98a' : '#8cc4e0');
+          px(wx, wy, B, B, '#e4f4fb'); px(wx + ww / 2 - 1, wy, 2, wh, c.end); px(wx, wy + wh / 2 - 1, ww, 2, c.end);
+        }
         if (w.type === 'porta') {
           // battente in mezzo al muro, con cornice e pomello
           const dw = sn((x1 - x0) * 0.42), dx = sn((x0 + x1) / 2 - dw / 2), dy = y0 + T + B;
@@ -1184,10 +1269,97 @@
       g.fillRect(x0, y0, x1 - x0, 1); g.fillRect(x0, y1 - 1, x1 - x0, 1); g.fillRect(x0, y0, 1, y1 - y0); g.fillRect(x1 - 1, y0, 1, y1 - y0);
     }
   }
+  // ---- tetto: da fuori si vede la casa chiusa, quando entri sparisce ----
+  const roofs = new Map();
+  const ROOFC = { hi: '#c4663e', a: '#a94f2f', b: '#944227', dk: '#74321d', ridge: '#d98a5a' };
+  function drawRoofs() {
+    if (!map) return;
+    const z = map.getZoom(), seen = new Set();
+    if (z >= 17) for (const h of grid().houses) {
+      if (!h.ok) continue;
+      const cells = [...h.cells].map(k => k.split(':').map(Number));
+      const fire = S.structs.find(s => s.type === 'camino' && houseAt(s) === h);
+      const key = h.z + '|' + [...h.cells].sort().join(',');
+      const sig = [z, season, fire ? fire.id : 0].join('/');
+      seen.add(key);
+      const old = roofs.get(key);
+      if (old && old.sig === sig) { old.h = h; continue; }
+      if (old) old.m.remove();
+      const P = (x, y) => map.project(Object.values(fromG(x, y, h.z)), z);
+      const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
+      const nw = P(Math.min(...xs) - 1, Math.max(...ys) + 1), se = P(Math.max(...xs) + 1, Math.min(...ys) - 1);
+      const B = 4, cp = P(2, 0).x - P(0, 0).x, sn = v => Math.round(v / B) * B;
+      const H = Math.max(3 * B, sn(cp * 0.55)), pad = 3 * B, top = H + 6 * B;
+      const cv = document.createElement('canvas');
+      cv.width = sn(se.x - nw.x) + pad * 2; cv.height = sn(se.y - nw.y) + top + B;
+      const g = cv.getContext('2d');
+      const px = (x, y, w, hh, c) => { g.fillStyle = c; g.fillRect(x, y, w, hh); };
+      const has = (x, y) => h.cells.has(x + ':' + y), snow = season === 'inverno';
+      for (const [x, y] of cells) {
+        if (has(x, y + 2)) continue;                  // parti dalla cella più a nord di ogni colonna
+        let yb = y; while (has(x, yb - 2)) yb -= 2;
+        const a = P(x - 1, y + 1), b = P(x + 1, yb - 1);
+        const x0 = sn(a.x - nw.x) + pad - (has(x - 2, y) ? 0 : 2 * B), x1 = sn(b.x - nw.x) + pad + (has(x + 2, y) ? 0 : 2 * B);
+        const y0 = sn(a.y - nw.y) + top - H - 2 * B, y1 = sn(b.y - nw.y) + top - H + 2 * B, mid = sn((y0 + y1) / 2 - B);
+        for (let yy = y0, r = 0; yy < y1; yy += B, r++) for (let xx = x0; xx < x1; xx += B) {
+          const row = Math.floor(r / 2), i = Math.floor((xx + (row % 2) * 2 * B) / B), north = yy < mid;
+          let c = r % 2 ? (north ? ROOFC.dk : ROOFC.b) : north ? ROOFC.b : i % 4 === 0 ? ROOFC.b : hash(row, Math.floor(i / 4)) % 5 === 0 ? ROOFC.hi : ROOFC.a;
+          if (snow && hash(xx, yy, 7) % 100 < (north ? 92 : 78 - 60 * (yy - mid) / (y1 - mid))) c = r % 2 && !north ? '#d6e2e8' : '#f3f8fa';
+          px(xx, yy, B, B, c);
+        }
+        px(x0, mid, x1 - x0, B, snow ? '#ffffff' : ROOFC.ridge);
+        px(x0, y1 - B, x1 - x0, B, '#5a2a18');
+        px(x0, y0, x1 - x0, 1, '#2a1a12'); px(x0, y1 - 1, x1 - x0, 1, '#2a1a12');
+        if (!has(x - 2, y)) px(x0, y0, 1, y1 - y0, '#2a1a12');
+        if (!has(x + 2, y)) px(x1 - 1, y0, 1, y1 - y0, '#2a1a12');
+      }
+      let smoke = '';
+      if (fire) {
+        const q = map.project([fire.lat, fire.lng], z), cx = sn(q.x - nw.x) + pad, cy = Math.max(2 * B, sn(q.y - nw.y) + top - H - 7 * B);
+        px(cx - 2 * B, cy, 4 * B, 6 * B, '#7f7c74'); px(cx, cy, 2 * B, 6 * B, '#9c9990'); px(cx - 2 * B, cy, 4 * B, B, '#4c4a45');
+        smoke = `<i class="smoke" style="left:${cx}px;top:${cy}px"><b></b><b></b><b></b></i>`;
+      }
+      const m = L.marker(Object.values(fromG(Math.min(...xs) - 1, Math.min(...ys) - 1, h.z)), {
+        icon: L.divIcon({ className: 'roof', html: smoke, iconSize: [cv.width, cv.height], iconAnchor: [pad, cv.height - B] }), interactive: false, keyboard: false,
+      }).addTo(map);
+      m.getElement().prepend(cv);
+      roofs.set(key, { m, sig, h });
+    }
+    for (const [k, r] of roofs) if (!seen.has(k)) { r.m.remove(); roofs.delete(k); }
+    roofTick();
+  }
+  // il tetto sparisce quando sei dentro o stai costruendo lì
+  function roofTick() {
+    const inside = houseAt(S.pos), b = placing && houseAt(placing.p);
+    for (const r of roofs.values()) {
+      const el = r.m.getElement();
+      if (el) el.classList.toggle('open', (inside && inside.cells.has([...r.h.cells][0])) || !!b || !!placing);
+    }
+  }
+  // ---- sentieri che si formano camminando ----
+  const TRAIL_MIN = 3, TRAIL_M = 5, TRAIL_ON = ['prato', 'bosco', 'fitto', 'campi', 'palude'];
+  const trailZ = lat => Math.round(lat * 100) / 100;
+  const trailKey = p => Math.floor(p.lng * KM * cosZ(trailZ(p.lat)) / TRAIL_M) + ':' + Math.floor(p.lat * KM / TRAIL_M);
+  const trailLL = (x, y) => { const lat = (y + 0.5) * TRAIL_M / KM; return { lat, lng: (x + 0.5) * TRAIL_M / (KM * cosZ(trailZ(lat))) }; };
+  let trailLast = '', onTrail = false;
+  function trailStep() {
+    const k = trailKey(S.pos);
+    if (k === trailLast) return;
+    trailLast = k;
+    if (!TRAIL_ON.includes(terr) || atHome) { onTrail = false; return; }
+    const n = Math.min(9, (S.trail[k] || 0) + 1);
+    S.trail[k] = n;
+    onTrail = n >= TRAIL_MIN;
+    if (n === TRAIL_MIN || n === TRAIL_MIN + 3) buildRedraw();
+    const ks = Object.keys(S.trail);
+    if (ks.length > 1600) for (const q of ks.sort((a, b) => S.trail[a] - S.trail[b]).slice(0, 300)) if (q !== k) delete S.trail[q];
+  }
   function addBuildLayer() {
     if (!map.getPane('build')) { map.createPane('build'); map.getPane('build').style.zIndex = 350; map.getPane('build').style.pointerEvents = 'none'; }
     const Lyr = L.GridLayer.extend({ createTile(coords) { const c = document.createElement('canvas'); c.width = c.height = 256; c.className = 'gentile'; try { drawBuildTile(c, coords); } catch (e) { console.warn(e); } return c; } });
     buildLayer = new Lyr({ pane: 'build', maxZoom: 19, minZoom: 15, keepBuffer: 2, updateWhenZooming: false }).addTo(map);
+    map.on('zoomend', drawRoofs);
+    drawRoofs();
   }
   function gridShape(type, g, e, o = {}) {
     if (g) {
@@ -1262,7 +1434,7 @@
 
   // ---- costruzione: scegli tu dove mettere la struttura ----
   const PLACE_RANGE = 60;
-  let placing = null;
+  let placing = null, lastBridge = null;
   function placeBlocked(type, q) {
     const d = STRUCTS[type], small = x => x.wall || x.trap || x.store || x === STRUCTS.letto || x === STRUCTS.torcia;
     return S.structs.some(s => {
@@ -1290,12 +1462,47 @@
     }
     return offsetM(S.pos, Math.cos(facing) * 6, Math.sin(facing) * 6);
   }
+  // primo punto buono per un pezzo di ponte: l'acqua più vicina attaccata alla riva
+  function nearestBridgeSpot(from = S.pos, dir = null) {
+    const z = gridZ(from), c = cellOfP(from, z), B = grid().bridges;
+    let best = null, bs = 1e9;
+    for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+      const x = c.x + i * 2, y = c.y + j * 2, q = fromG(x, y, z);
+      if (B.has(gk(z, x, y)) || !TERRAIN.isWater(q) || dist(q, S.pos) > PLACE_RANGE) continue;
+      const land = DIRS.some(([dx, dy]) => !TERRAIN.isWater(fromG(x + dx * 0.75, y + dy * 0.75, z)));
+      const link = DIRS.some(([dx, dy]) => B.has(gk(z, x + dx, y + dy)));
+      if (!land && !link) continue;
+      let sc = dist(q, from);
+      if (dir) sc += 14 * (1 - (i * dir.x + j * dir.y) / (Math.hypot(i, j) || 1));   // continua nella stessa direzione
+      if (sc < bs) { bs = sc; best = q; }
+    }
+    return best;
+  }
+  // un posto libero sul pavimento di casa
+  function indoorSpot(type) {
+    let best = null, bd = PLACE_RANGE;
+    for (const f of grid().floors.values()) for (const [dx, dy] of [[0, 0], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
+      const q = fromG(f.g.x + dx, f.g.y + dy, f.g.z), d = dist(q, S.pos);
+      if (d < bd && !placeBlocked(type, q)) { bd = d; best = q; }
+    }
+    return best;
+  }
   function placeProblem() {
     if (!placing) return null;
     const sn = placing.snap || (placing.snap = snapFor(placing.type, placing.p));
     const q = sn.p;
     if (dist(q, S.pos) > PLACE_RANGE) return 'Troppo lontano da te';
+    if (sn.b) {
+      const { x, y, z } = sn.b, B = grid().bridges;
+      if (B.has(gk(z, x, y))) return 'Qui c\'è già un ponte';
+      const wet = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([a, b]) => TERRAIN.isWater(fromG(x + a, y + b, z)));
+      if (!wet) return 'Il ponte va messo sull\'acqua';
+      const linked = DIRS.some(([dx, dy]) => B.has(gk(z, x + dx, y + dy)) || !TERRAIN.isWater(fromG(x + dx * 0.75, y + dy * 0.75, z)));
+      if (!linked) return 'Parti dalla riva o da un altro pezzo di ponte';
+      return canPay(costOf(STRUCTS[placing.type])) ? null : 'Materiali insufficienti';
+    }
     if (TERRAIN.isWater(q)) return 'Non si costruisce in acqua';
+    if (STRUCTS[placing.type].home && !houseAt(q)) return 'Va messo sul pavimento di casa';
     if (sn.g) { if (grid().floors.has(gk(sn.g.z, sn.g.x, sn.g.y))) return 'Qui c\'è già un pavimento'; }
     else if (!sn.e && placeBlocked(placing.type, q)) return 'Troppo vicino a un\'altra struttura';
     if (!canPay(costOf(STRUCTS[placing.type]))) return 'Materiali insufficienti';
@@ -1307,11 +1514,11 @@
     if (!placing.drag) placing.ghost.setLatLng([sn.p.lat, sn.p.lng]);
     const err = placeProblem();
     const el = placing.ghost.getElement();
-    if (el) { el.classList.toggle('bad', !!err); el.classList.toggle('gridded', !!(sn.g || sn.e)); }
+    if (el) { el.classList.toggle('bad', !!err); el.classList.toggle('gridded', !!(sn.g || sn.e || sn.b)); }
     if (placing.shape) { placing.shape.remove(); placing.shape = null; }
-    if (sn.g || sn.e) placing.shape = gridShape(placing.type, sn.g, sn.e, { ghost: true, bad: !!err }).addTo(map);
+    if (sn.g || sn.e || sn.b) placing.shape = gridShape(placing.type, sn.g || sn.b, sn.e, { ghost: true, bad: !!err }).addTo(map);
     const note = (sn.g || sn.e) ? houseNote(sn) : null;
-    $('#placeMsg').textContent = err ? `⚠️ ${err}` : note || (sn.g ? '🟫 Pavimento: si aggancia alla griglia, metti i quadrati vicini'
+    $('#placeMsg').textContent = err ? `⚠️ ${err}` : note || (sn.b ? '🌉 Ponte: aggiungi pezzi fino all\'altra riva' : null) || (sn.g ? '🟫 Pavimento: si aggancia alla griglia, metti i quadrati vicini'
       : sn.e ? `${STRUCTS[placing.type].icon} Si aggancia al bordo del pavimento` : `${STRUCTS[placing.type].icon} ${STRUCTS[placing.type].name}: tocca la mappa o trascina per spostarla`);
     $('#placeOk').disabled = !!err;
   }
@@ -1321,7 +1528,7 @@
     cancelPlace();
     closeSheet();
     target = null; moveTo = null; setDest(null); cancelGather();
-    const p = (d.wall && nearestGap(S.pos, PLACE_RANGE - 5)) || suggestSpot(type);
+    const p = (d.wall && nearestGap(S.pos, PLACE_RANGE - 5)) || (d.bridge && nearestBridgeSpot()) || (d.home && indoorSpot(type)) || suggestSpot(type);
     const ghost = L.marker([p.lat, p.lng], {
       icon: L.divIcon({ className: `ghost ent k-struct t-${type}${d.wall ? ' wall' : ''} has-art`, html: `<span>${art(type) || d.icon}</span>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
       draggable: true, keyboard: false, zIndexOffset: 1000,
@@ -1355,6 +1562,16 @@
       toast('🏠 Casa completa! Dentro niente freddo né pioggia, e a porta chiusa i lupi restano fuori', 'quest');
     }
     // pavimenti a griglia: il prossimo nella cella accanto; muri sul bordo: il prossimo bordo libero
+    if (sn.b && canPay(costOf(d))) {
+      const v = lastBridge && dist(lastBridge, p) < CELL * 1.6 ? vecM(lastBridge, p) : vecM(S.pos, p), l = Math.hypot(v.x, v.y) || 1;
+      lastBridge = p;
+      const nx = nearestBridgeSpot(p, { x: v.x / l, y: v.y / l });
+      if (!nx) { cancelPlace(); return; }
+      placing.p = nx;
+      refreshPlace();
+      $('#placeNo').textContent = 'Fine';
+      return;
+    }
     if ((sn.g || sn.e) && canPay(costOf(d))) {
       if (sn.g) {
         const fc = Math.cos(facing), fs = Math.sin(facing);
@@ -1390,6 +1607,7 @@
     const s = { id: S.nextId++, type, lat: p.lat, lng: p.lng, t: now() };
     if (sn.g) s.g = { ...sn.g };
     if (sn.e) s.e = { ...sn.e };
+    if (sn.b) s.b = { ...sn.b };
     gridDirty();
     if (d.store) s.items = {};
     if (type === 'orto') s.crop = null;
@@ -1438,7 +1656,7 @@
         toast('⚠️ ASSEDIO! Un branco guidato dal capobranco sta arrivando. Non teme il fuoco!', 'warn');
         SFX.play('howl', 0.3); setTimeout(() => SFX.play('howl', 0.25), 900);
         HAPTIC.buzz([100, 80, 100, 80, 200]);
-      } else toast('Scende la notte… attento ai lupi 🐺');
+      } else toast(atHome ? '🌙 Scende la notte. In casa sei al sicuro' : '🌙 Scende la notte… attento ai lupi 🐺');
     }
     if (!night && wasNight && S.siege) {
       S.c.sieges++;
@@ -1447,6 +1665,11 @@
       SFX.play('quest');
       toast(`🏆 Hai resistito all'assedio! Ricompensa: ${itemsText(SIEGE_REWARD)}`, 'quest');
       S.siege = null;
+    }
+    // un'ora e mezza prima del buio: il tempo di tornare al sicuro
+    if (!night && hour() >= 18.5 && S.duskDay !== S.day) {
+      S.duskDay = S.day;
+      if (!isSiegeDay(S.day) && !atHome) toast(S.structs.some(s => STRUCTS[s.type].floor) ? '🌇 Tra poco fa buio: torna a casa (segui la 🏠 sul bordo)' : nearStruct('falo', S.pos, 60) ? '🌇 Tra poco fa buio: resta vicino al fuoco' : '🌇 Tra poco fa buio: prepara un falò 🔥', 'warn');
     }
     // avviso al tramonto del giorno d'assedio
     if (isSiegeDay(S.day) && !night && hour() >= 17 && !S.siegeWarned) {
@@ -1471,6 +1694,7 @@
     }
     return best;
   }
+  let scratchT = 0;
   function damageStruct(s, dmg) {
     s.hp -= dmg;
     const e = ents.get('s' + s.id);
@@ -1479,7 +1703,12 @@
       const el = e.marker.getElement();
       if (el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
     }
-    if (dist(s, S.pos) < 40) SFX.play('chop');
+    if (dist(s, S.pos) < 40) SFX.play(atHome ? 'bang' : 'chop');
+    if (atHome && houseAt(S.pos) && houseAt(S.pos).walls.includes(s)) {
+      HAPTIC.buzz(25);
+      const mp = $('#map'); mp.classList.remove('quake'); void mp.offsetWidth; mp.classList.add('quake');
+      if (now() - scratchT > 25000) { scratchT = now(); toast(`🐺 Colpiscono ${s.type === 'porta' ? 'la porta' : 'un muro'}! Resistenza ${Math.max(0, Math.round(100 * s.hp / wallMax(s)))}%`, 'warn'); }
+    }
     if (s.hp <= 0) {
       S.structs.splice(S.structs.indexOf(s), 1); gridDirty();
       if (ONLINE.user) ONLINE.unshareStruct(s).catch(() => {});
@@ -1535,7 +1764,15 @@
       wolfTimer = 5;
       const max = 1 + Math.min(3, Math.floor(S.day / 2));
       if (wolves.length < max && Math.random() < 0.55 && !nearLight(S.pos)) spawnWolf(false);
-    } else wolfTimer = 5;
+    } else {
+      wolfTimer = 5;
+      // nel bosco fitto i lupi girano anche di giorno
+      if (terr === 'fitto' && S.day >= 2 && !wolves.length && Math.random() < 0.1 && !nearLight(S.pos)) {
+        spawnWolf(false);
+        const w = wolves[wolves.length - 1];
+        if (w) { w.deep = true; toast('🐺 Qualcosa si muove tra gli alberi…', 'warn'); }
+      }
+    }
     for (const w of [...wolves]) {
       if (dist(w, S.pos) > 260) { show(w, false); ents.delete(w.id); wolves.splice(wolves.indexOf(w), 1); }
     }
@@ -1551,9 +1788,10 @@
       e.cd = Math.max(0, e.cd - dt);
       let dir = null, spd = d.speed * ANIMAL_SPEED;
       if (d.territorial && dp < d.territorial && !e.aggro) { e.aggro = true; SFX.play('hurt'); toast(`${d.icon} ${d.name} ti attacca!`, 'warn'); }
-      const hunting = (d.hostile && night) || e.aggro;
+      const prowl = night || (e.deep && TERRAIN.at(e) === 'fitto');
+      const hunting = (d.hostile && prowl) || e.aggro;
       if (trapTick(e, d)) continue;
-      if (e.wolf && (!night || (!e.fearless && nearLight(e)))) {
+      if (e.wolf && (!prowl || (!e.fearless && nearLight(e)))) {
         // di giorno o vicino al fuoco i lupi scappano
         const v = vecM(S.pos, e);
         const l = Math.hypot(v.x, v.y) || 1;
@@ -1627,7 +1865,7 @@
     terrT -= dt;
     if (terrT <= 0) {
       terrT = 0.25;
-      terr = TERRAIN.at(S.pos);
+      terr = onBridge(S.pos) ? 'ponte' : TERRAIN.at(S.pos);
       rel = TERRAIN.relief(S.pos);
       const sw = terr === 'acqua';
       if (sw && !swimming) {
@@ -1644,7 +1882,7 @@
     const fx = weatherEffects();
     const sickMul = S.sick > 0 ? 1.4 : 1;
     homeT -= dt;
-    if (homeT <= 0) { homeT = 0.5; atHome = homeOk(S.pos); }
+    if (homeT <= 0) { homeT = 0.3; atHome = homeOk(S.pos); homeView(); roofTick(); }
     S.food -= dt / 5 * fx.food * (P('resistente') ? 0.85 : 1) * (season === 'inverno' ? 1.1 : 1) * sickMul;
     S.water -= dt / 3.5 * fx.water * (P('cammello') ? 0.85 : 1) * (terr === 'sabbia' ? 1.2 : 1) * (season === 'estate' ? 1.15 : 1) * sickMul;
     if (S.sick > 0) {
@@ -1688,7 +1926,7 @@
       const grade = rel ? rel.slope.x * dir.x + rel.slope.y * dir.y : 0;
       const climb = Object.values(S.eq).some(k => k && ITEMS[k].climb);
       const slopeMul = grade > 0 ? Math.max(climb ? 0.75 : 0.45, 1 - grade * (climb ? 1.1 : 2.5)) : Math.min(1.15, 1 - grade);
-      const ground = swimming ? (sailing ? (owns('barca') ? 2 : 1.3) : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed;
+      const ground = swimming ? (sailing ? (owns('barca') ? 2 : 1.3) : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed * (onTrail ? 1.12 : 1);
       const sp = SPEED * dir.l * (S.energy < 10 ? 0.55 : 1) * Math.max(0.6, 1 + gear('speed')) *
         (P('maratoneta') ? 1.1 : 1) * ground * (swimming ? 1 : slopeMul);
       const step = sp * dt;
@@ -1701,6 +1939,7 @@
       if (sailing) S.c.sailed += step;
       else if (!swimming) {
         S.c.walked += step;
+        trailStep();
         // impronte sulla sabbia e sulla neve
         if (terr === 'sabbia' || terr === 'ghiaccio' || (season === 'inverno' && W.kind === 'neve' && terr !== 'strada')) {
           footAcc += step;
@@ -1726,7 +1965,8 @@
       const beat = Math.floor(gather.t / 0.45);
       if (gather.sfx && beat !== gather.beat && gather.t < gather.dur - 0.1) {
         gather.beat = beat; SFX.play(gather.sfx);
-        if (beat === 0) HAPTIC.buzz(8);
+        HAPTIC.buzz(8);
+        hitFx(gather.ent);
       }
       $('#progress b').style.width = Math.min(100, 100 * gather.t / gather.dur) + '%';
       if (gather.t >= gather.dur) {
@@ -1753,6 +1993,15 @@
     if (S.hp <= 0) die();
   }
 
+  // in casa la vista si avvicina, così si vedono bene i mobili
+  let outZoom = 0, wasHome = false;
+  function homeView() {
+    if (atHome === wasHome) return;
+    wasHome = atHome;
+    if (S.opt.homeZoom === false) return;
+    if (atHome) { outZoom = map.getZoom(); if (outZoom < 19) map.setView([S.pos.lat, S.pos.lng], 19, { animate: false }); }
+    else if (outZoom && map.getZoom() !== outZoom) map.setView([S.pos.lat, S.pos.lng], outZoom, { animate: false });
+  }
   function die() {
     running = false;
     cancelPlace();
@@ -1797,7 +2046,7 @@
   function spoilTick(dt) {
     const cold = season === 'inverno' ? 0.6 : season === 'estate' ? 1.2 : 1;
     const n = spoilIn(S.inv, dt, cold);
-    for (const st of S.structs) if (st.items) spoilIn(st.items, dt, cold * 0.5);
+    for (const st of S.structs) if (st.items) spoilIn(st.items, dt, cold * (st.type === 'dispensa' ? 0.25 : 0.5));
     if (n && now() > spoilMsgT) { spoilMsgT = now() + 60000; toast(`🤢 ${n} cib${n > 1 ? 'i sono andati' : 'o è andato'} a male (cucinalo o mettilo in una cassa)`, 'warn'); }
     if (n && !$('#sheet').hidden) renderSheet();
   }
@@ -1820,7 +2069,7 @@
     playerEl.classList.toggle('swim', swimming);
     playerEl.classList.toggle('work', !!gather && !gather.ent.ref && !NODES[gather.ent.type]?.water);
     refreshPlayer();
-    document.body.classList.toggle('leaves', !swimming && (terr === 'bosco' || (season === 'autunno' && terr !== 'citta' && terr !== 'strada')));
+    document.body.classList.toggle('leaves', !swimming && (terr === 'bosco' || terr === 'fitto' || (season === 'autunno' && terr !== 'citta' && terr !== 'strada')));
   }
 
   // un errore non deve mai bloccare il gioco: lo si segnala e si va avanti
@@ -1839,6 +2088,7 @@
     lastT = t;
     update(dt);
     followCamera();
+    eyesTick();
     if (!lastChunkPos || dist(lastChunkPos, S.pos) > 40) { lastChunkPos = { ...S.pos }; updateChunks(); visTimer = 0; }
     visTimer -= dt;
     if (visTimer <= 0) { visTimer = 0.6; updateVisibility(); }
@@ -2096,6 +2346,151 @@
   }
   function fadeEvent() { setDest(null); evSync(); }
 
+  // ---------- Capitolo: il vecchio faro ----------
+  let chE = null, chCave = null;
+  const chLit = () => !!(S.ch && S.ch.stage >= CHAPTER.length);
+  function chapterLight(p) { return chLit() && dist(S.ch, p) < 90; }
+  function chapterStart() {
+    const r = rng(hash(S.home.lat * 1e4, S.home.lng * 1e4, 77));
+    let spot = null, dry = null;
+    for (let i = 0; i < 260 && !spot; i++) {
+      const a = r() * Math.PI * 2, p = offsetM(S.home, Math.cos(a) * (260 + i * 3), Math.sin(a) * (260 + i * 3)), t = TERRAIN.at(p);
+      if (t === 'acqua' || t === 'strada') continue;
+      if (S.structs.some(s => dist(s, p) < 40) || landmarksNear(p, 120).length) continue;
+      dry = dry || p;
+      if ([[30, 0], [-30, 0], [0, 30], [0, -30]].some(([x, y]) => TERRAIN.isWater(offsetM(p, x, y)))) spot = p;
+    }
+    spot = spot || dry || offsetM(S.home, 200, 0);
+    // la grotta della lente: tra le rocce se ce ne sono, dalla parte opposta
+    let cave = null, any = null;
+    for (let i = 0; i < 260 && !cave; i++) {
+      const a = r() * Math.PI * 2, p = offsetM(S.home, Math.cos(a) * (220 + i * 3), Math.sin(a) * (220 + i * 3)), t = TERRAIN.at(p);
+      if (t === 'acqua' || dist(p, spot) < 200) continue;
+      any = any || p;
+      if (t === 'roccia') cave = p;
+    }
+    cave = cave || any || offsetM(S.home, -200, 0);
+    S.ch = { id: 'faro', stage: 0, lat: spot.lat, lng: spot.lng, cave: { lat: cave.lat, lng: cave.lng }, got: {} };
+    SFX.play('quest');
+    toast('📖 Nuovo capitolo: Il vecchio faro. Lo trovi in 📜 Missioni', 'quest');
+  }
+  function chapterSync() {
+    if (!S.ch) { if (S.tut >= TUTORIAL.length && S.day >= 2 && !isNight()) chapterStart(); else return; }
+    const type = chLit() ? 'lm_faroAcceso' : 'lm_faro';
+    if (chE && chE.type !== type) { show(chE, false); ents.delete(chE.id); chE = null; }
+    if (!chE) { chE = { id: 'npc_ch', kind: 'struct', type, lat: S.ch.lat, lng: S.ch.lng, ref: { type, npc: true } }; ents.set(chE.id, chE); visTimer = 0; }
+    if (S.ch.stage === 2 && !chCave) {
+      delete S.dep.ch_cave;
+      chCave = { id: 'ch_cave', kind: 'node', type: 'grotta', name: 'della lente', lat: S.ch.cave.lat, lng: S.ch.cave.lng, wet: false };
+      ents.set(chCave.id, chCave); visTimer = 0;
+    } else if (S.ch.stage !== 2 && chCave) { show(chCave, false); ents.delete(chCave.id); if (target === chCave) target = null; chCave = null; }
+    if (S.ch.stage === 0 && dist(S.ch, S.pos) < 25) {
+      S.ch.stage = 1;
+      addXp('vita', 20); SFX.play('quest');
+      modal(`<div class="chart">${PIX.sprite('lm_faro')}</div><h2>Il vecchio faro</h2><p>È spento da anni, e di notte la costa è nera. Se lo ripari, la sua luce terrà lontani i lupi tutt'intorno e potrai viaggiarci dalla mappa.</p>`, [['Lo riparo io', null, 'primary']]);
+    }
+  }
+  function chapterFound(e) {
+    if (e.id !== 'ch_cave' || !S.ch || S.ch.stage !== 2) return;
+    S.ch.stage = 3; S.ch.got = {};
+    SFX.play('quest'); HAPTIC.buzz([40, 40, 80]);
+    modal(`<div class="chart">${PIX.sprite('lente')}</div><h2>La lente del faro!</h2><p>Era avvolta in una vecchia coperta, in fondo alla grotta. Riportala al faro.</p>`, [['Andiamo', null, 'primary']]);
+  }
+  const chNeed = () => { const st = CHAPTER[S.ch.stage]; return st && st.need ? Object.entries(st.need).map(([k, n]) => [k, n, S.ch.got[k] || 0]) : []; };
+  function chapterAction() {
+    if (chLit()) return toast('🗼 Il faro è acceso: qui intorno i lupi non si avvicinano');
+    const need = chNeed();
+    if (!need.length) return toast(`📖 ${CHAPTER[S.ch.stage].t}`);
+    const put = {};
+    for (const [k, n, g] of need) { const q = Math.min(n - g, count(k)); if (q > 0) { put[k] = q; S.ch.got[k] = g + q; } }
+    if (!Object.keys(put).length) return toast(`Al faro servono ancora: ${need.filter(x => x[2] < x[1]).map(([k, n, g]) => `${n - g} ${ITEMS[k].icon}`).join('  ')}`, 'warn');
+    pay(put);
+    SFX.play('build'); HAPTIC.buzz([30, 40, 30]);
+    burst(chE, 10, true);
+    if (chNeed().some(x => x[2] < x[1])) { toast(`🔨 Hai consegnato ${itemsText(put)}`); return save(); }
+    S.ch.stage++; S.ch.got = {};
+    addXp('arte', 40);
+    if (!chLit()) { SFX.play('quest'); toast('🔨 Muri e scala riparati! Ora manca la lente: cercala nella grotta', 'quest'); return save(); }
+    give(CHAPTER_REWARD); addXp('vita', 60);
+    SFX.play('quest'); setTimeout(() => SFX.play('quest'), 700);
+    chapterSync(); save();
+    modal(`<div class="chart">${PIX.sprite('lm_faroAcceso')}</div><h2>Il faro è acceso!</h2><p>La sua luce gira sulla costa ogni notte. I lupi non si avvicinano a meno di 90 metri e dalla mappa 🗺️ puoi viaggiare fin qui.</p><p>Ricompensa: ${itemsText(CHAPTER_REWARD)}</p>`, [['Che meraviglia', null, 'primary']]);
+  }
+  const chapterVerb = () => chLit() ? '🗼 Il tuo faro' : chNeed().length ? '🔨 Ripara il faro' : '🗼 Vecchio faro';
+  const chTarget = () => S.ch.stage === 2 ? S.ch.cave : S.ch;
+  function chapterCard() {
+    if (!S.ch) return '';
+    const n = S.ch.stage, st = CHAPTER[n], lit = chLit();
+    return `<div class="chapter"><div class="chart">${PIX.sprite(lit ? 'lm_faroAcceso' : 'lm_faro')}</div><div class="mid"><small>📖 Capitolo 1</small><b>Il vecchio faro</b>` +
+      `<i class="qbar"><b style="width:${100 * n / CHAPTER.length}%"></b></i><p>${lit ? 'Completato: il faro illumina la costa.' : st.t}</p>` +
+      (lit ? '' : `<div class="cost">${chNeed().map(([k, q, g]) => `<span class="${g >= q ? 'ok' : has(k, q - g) ? 'ok' : 'no'}">${itemArt(k)} ${g}/${q} <small>(hai ${count(k)})</small></span>`).join('')}</div>` +
+        (n === 2 && S.eq.accessorio !== 'lanterna' ? '<p class="note">Per entrare serve la lanterna 🏮: creala al banco da lavoro.</p>' : '') +
+        `<button class="chgo">🚶 Vai (${Math.round(dist(chTarget(), S.pos))} m)</button>`) + '</div></div>';
+  }
+  function chapterGo() { const t = chTarget(); walkTo(t.lat, t.lng); }
+  function walkTo(lat, lng) {
+    if (S.gps) return toast('In modalità GPS ci devi andare a piedi davvero!');
+    cancelGather(); target = null; moveTo = { lat, lng }; setDest(moveTo);
+    toast(`In cammino: ${Math.round(dist(S.pos, moveTo))} m`);
+  }
+
+  // ---------- Bussola: casa, capitolo, punti di riferimento e pericoli sul bordo dello schermo ----------
+  let cmpT = 0, cmpLm = null, cmpNext = 0;
+  const cmpEls = new Map();
+  function compassTick() {
+    if (performance.now() < cmpNext) return;
+    cmpNext = performance.now() + 160;
+    const box = $('#cmp'), list = [];
+    if (S.tut < TUTORIAL.length || S.opt.compass === false) { box.innerHTML = ''; cmpEls.clear(); return; }
+    if (now() > cmpT) { cmpT = now() + 1500; cmpLm = landmarksNear(S.pos, 700)[0] || null; }
+    if (S.structs.length) list.push(['home', S.home, '🏠', 60]);
+    if (S.ch && !chLit()) list.push(['ch', chTarget(), '📖', 30]);
+    if (cmpLm) list.push(['lm' + (S.found.some(f => f.id === cmpLm.id) ? '' : ' unk'), cmpLm, PIX.sprite('lm_' + cmpLm.look, season), 40]);
+    let w = null, wd = 150;
+    if (isNight()) for (const x of wolves) { const d = dist(x, S.pos); if (!x.dead && d < wd) { wd = d; w = x; } }
+    if (w) list.push(['foe', w, '🐺', 0]);
+    const sz = map.getSize(), W2 = sz.x, H2 = sz.y, x0 = 24, x1 = W2 - 24, y0 = 226, y1 = H2 - 212, cx = W2 / 2, cy = H2 / 2;
+    const used = [], seen = new Set();
+    for (const [cls, p, ic, min] of list) {
+      const d = dist(p, S.pos), q = map.latLngToContainerPoint([p.lat, p.lng]);
+      if (d < min || (q.x > x0 && q.x < x1 && q.y > y0 - 60 && q.y < y1 + 60)) continue;
+      const dx = q.x - cx, dy = q.y - cy, k = Math.min(dx ? (dx > 0 ? x1 - cx : cx - x0) / Math.abs(dx) : 1e9, dy ? (dy > 0 ? y1 - cy : cy - y0) / Math.abs(dy) : 1e9);
+      let x = cx + dx * k, y = cy + dy * k;
+      for (const u of used) if (Math.hypot(u[0] - x, u[1] - y) < 42) { if (x <= x0 + 1 || x >= x1 - 1) y = u[1] + (y >= u[1] ? 44 : -44); else x = u[0] + (x >= u[0] ? 44 : -44); }
+      used.push([x, y]);
+      // si riusano gli stessi pulsanti: ricrearli farebbe perdere i tocchi
+      const id = cls.split(' ')[0];
+      let b = cmpEls.get(id);
+      if (!b) { b = document.createElement('button'); b.innerHTML = '<span></span><small></small><i></i>'; box.appendChild(b); cmpEls.set(id, b); }
+      seen.add(id);
+      b.className = 'c-' + cls;
+      if (b._ic !== ic) { b._ic = ic; b.children[0].innerHTML = ic; }
+      const txt = d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km';
+      if (b._txt !== txt) { b._txt = txt; b.children[1].textContent = txt; b.setAttribute('aria-label', `${id === 'home' ? 'Casa' : id === 'ch' ? 'Capitolo' : id === 'foe' ? 'Lupi' : 'Punto di riferimento'} a ${txt}`); }
+      b.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      b.children[2].style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`;
+      if (cls === 'foe') delete b.dataset.ll; else b.dataset.ll = `${p.lat},${p.lng}`;
+    }
+    for (const [k, b] of cmpEls) if (!seen.has(k)) { b.remove(); cmpEls.delete(k); }
+  }
+  // occhi che brillano nel buio e fascio di luce del faro
+  function eyesTick() {
+    const box = $('#eyes'), night = isNight();
+    const show2 = night ? wolves.filter(w => w.marker && !w.dead) : [];
+    while (box.children.length < show2.length) { const d = document.createElement('div'); d.className = 'eye'; d.innerHTML = '<i></i><i></i>'; box.appendChild(d); }
+    [...box.children].forEach((d, i) => {
+      const w = show2[i];
+      d.hidden = !w;
+      if (!w) return;
+      const q = map.latLngToContainerPoint([w.lat, w.lng]);
+      d.style.transform = `translate(${Math.round(q.x)}px,${Math.round(q.y - 26)}px)`;
+      d.classList.toggle('alpha', w.type === 'capobranco');
+    });
+    const beam = $('#beam'), on = night && chLit() && dist(S.ch, S.pos) < 260;
+    beam.hidden = !on;
+    if (on) { const q = map.latLngToContainerPoint([S.ch.lat, S.ch.lng]); beam.style.transform = `translate(${Math.round(q.x)}px,${Math.round(q.y - 105)}px)`; }
+  }
+
   // ---------- Meteo ----------
   const isWet = () => W.kind === 'pioggia' || W.kind === 'temporale' || W.kind === 'neve';
   const covered = s => S.structs.some(t => t.type === 'tettoia' && dist(t, s) <= 8) || homeOk(s);
@@ -2196,7 +2591,7 @@
     ambT -= dt;
     if (ambT > 0) return;
     ambT = 0.12;
-    const fire = S.structs.find(s => s.type === 'falo' && dist(s, S.pos) < 30);
+    const fire = S.structs.find(s => (s.type === 'falo' || s.type === 'camino') && dist(s, S.pos) < 30);
     if (fire && Math.random() < 0.45) SFX.play('crackle', 0.12 * (1 - dist(fire, S.pos) / 30));
     if (Math.random() < 0.02) SFX.play(isNight() ? 'cricket' : 'bird');
   }
@@ -2212,14 +2607,14 @@
       if (d > range) continue;
       let score = d;
       if (e.kind === 'animal') {
-        const threat = e.aggro || (ANIMALS[e.type].hostile && isNight());
+        const threat = e.aggro || (ANIMALS[e.type].hostile && (isNight() || e.deep));
         const ad = ANIMALS[e.type];
         const friendly = (ad.catchable && has('corda', ropes(ad))) || (ad.tame && !S.pet && (has('carne') || has('carneCotta')));
         score += threat ? -100 : friendly ? 0 : 30;
       }
       if (e.kind === 'struct') {
         const sd = STRUCTS[e.type];
-        if (sd.floor || (sd.wall && e.type !== 'porta' && e.ref.e && e.ref.hp >= wallMax(e.ref))) continue;
+        if (sd.floor || sd.rug || sd.bridge || (sd.wall && e.type !== 'porta' && e.ref.e && e.ref.hp >= wallMax(e.ref))) continue;
         score -= sd.event ? 20 : 6;
       }
       if (score < bs) { bs = score; best = e; }
@@ -2234,6 +2629,7 @@
     if (e.ref && e.ref.out) return `🔥 Riaccendi · ${d.name}`;
     if (e.type === 'porta' && e.ref.e && e.ref.hp >= wallMax(e.ref)) return e.ref.open ? '🚪 Chiudi la porta' : '🚪 Spalanca la porta';
     if (d.event) return EVENTS[d.event].verb;
+    if (d.chapter) return chapterVerb();
     if (d.wall) return e.ref.hp < wallMax(e.ref) ? `🔨 Ripara · ${d.name}` : `${d.icon} ${d.name}`;
     switch (e.type) {
       case 'tenda': return isNight() ? '😴 Dormi' : '😴 Riposa';
@@ -2247,6 +2643,9 @@
       case 'letto': return isNight() ? '🛏️ Dormi' : '🛏️ Riposa';
       case 'armadio': return '🗄️ Armadio';
       case 'cassa': return '📦 Cassa';
+      case 'dispensa': return '🧺 Dispensa';
+      case 'tavolo': return '🍽️ Mangia a tavola';
+      case 'camino': return '🍖 Cucina al camino';
       case 'stalla': return '🐄 Stalla';
       case 'pollaio': return '🐔 Pollaio';
       case 'falo': return '🍖 Cucina';
@@ -2277,11 +2676,13 @@
     else if (h >= 19) dark = (h - 19) / 2;
     else if (h < 7) dark = 1 - (h - 5) / 2;
     else dark = 0;
+    if (terr === 'fitto') dark = Math.max(dark, 0.42);   // sotto le chiome c'è sempre penombra
     const lit = nearLight(S.pos, 6);
     nightLight += ((lit ? 1 : 0) - nightLight) * 0.3;
     const fog = W.kind === 'nebbia' ? 0.6 : 1;
     const lamp = S.eq.accessorio === 'lanterna' ? 1 : 0;
-    const r0 = (60 + lamp * 45 + nightLight * 90) * fog, r1 = (170 + lamp * 80 + nightLight * 140) * fog;
+    const flick = nightLight > 0.4 ? (Math.random() - 0.5) * 14 : 0;   // il fuoco tremola
+    const r0 = (60 + lamp * 45 + nightLight * 90 + flick) * fog, r1 = (170 + lamp * 80 + nightLight * 140) * fog;
     const n = $('#night');
     n.style.opacity = (dark * 0.8).toFixed(2);
     n.style.background = `radial-gradient(circle at 50% 50%, rgba(8,14,30,0) ${r0}px, rgba(8,14,30,.96) ${r1}px)`;
@@ -2310,6 +2711,8 @@
     checkQuests();
     checkDaily();
     evSync();
+    chapterSync();
+    compassTick();
     tutorialTick();
     merchantTick();
     if (placing) refreshPlace();
@@ -2355,7 +2758,7 @@
         '<p class="note">Tocca un oggetto che indossi per toglierlo. Quello che indossi non occupa spazio nello zaino.</p>' +
         dyeHtml() +
         (S.pet ? `<div class="row small petrow"><span class="ic">${art('cane')}</span><div class="mid"><b>${esc(S.pet.name)}</b>` +
-          `<div class="desc">${S.pet.down && S.pet.down > now() ? `Si sta riprendendo a casa (${Math.ceil((S.pet.down - now()) / 60000)} min)` : `Salute ${Math.round(S.pet.hp)}/${S.pet.max} · ti difende dai nemici`}</div></div>` +
+          `<div class="desc">${S.pet.down && S.pet.down > now() ? `Si sta riprendendo a casa (${Math.ceil((S.pet.down - now()) / 60000)} min)` : `Salute ${Math.round(S.pet.hp)}/${S.pet.max} · ti difende, avvisa se arrivano lupi e porta ${PET_SLOTS} spazi`}</div></div>` +
           `<button class="ghost" data-petname="1">Nome</button></div>` : '') +
         (wear.length ? '<h3>Nello zaino</h3>' + wear.map(k => {
           const it = ITEMS[k];
@@ -2416,8 +2819,8 @@
         `<p class="note">${S.daily.bonus ? '🎁 Premio extra già preso: nuove sfide all\'alba.' : `Completale tutte e 3 per un premio extra: ${itemsText(DAILY_BONUS)}`}</p>` +
         `<div class="streak">🔥 <b>${st.n} ${st.n === 1 ? 'giorno' : 'giorni'} di fila</b><span>Torna domani: ${itemsText(nextGift)} · record ${st.best || st.n}</span></div>` +
         (evLive() ? `<button class="wide evgo">${EVENTS[S.ev.kind].icon} Vai a: ${EVENTS[S.ev.kind].name} (${Math.round(dist(S.ev, S.pos))} m)</button>` : '') +
-        '<h3 class="dhead">📜 Missioni</h3>' : '';
-      body.innerHTML = daily + '<p class="note">Completa le missioni per ottenere ricompense. Ne hai fino a 3 attive alla volta.</p>' +
+        '' : '';
+      body.innerHTML = chapterCard() + daily + '<h3 class="dhead">📜 Missioni</h3>' + '<p class="note">Completa le missioni per ottenere ricompense. Ne hai fino a 3 attive alla volta.</p>' +
         QUESTS.map(q => {
           const done = S.q.done.includes(q.id), on = act.includes(q.id);
           if (!done && !on) return '';
@@ -2558,6 +2961,7 @@
       const b = ev.target.closest('button');
       if (!b) return;
       if (b.dataset.tab) openSheet(b.dataset.tab);
+      else if (b.classList.contains('chgo')) { closeSheet(); chapterGo(); }
       else if (b.classList.contains('evgo')) { closeSheet(); evGo(); }
       else if (b.dataset.use) useItem(b.dataset.use);
       else if (b.dataset.craft) craft(RECIPES.find(r => r.id === b.dataset.craft));
@@ -2790,6 +3194,7 @@
     if (changed) {
       if (baseLayer) baseLayer.redraw();
       if (wmBase) wmBase.redraw();
+      drawRoofs();
       if (map) applyPixel();
     }
   }
@@ -2801,6 +3206,55 @@
     setTimeout(() => m.remove(), life);
     return m;
   }
+  // schegge, foglie e scintille quando colpisci
+  const CHIPS = { albero: ['#c99a62', '#8a5a35', '#5f9a4a', '#3f7a38'], pino: ['#c99a62', '#8a5a35', '#2f5a34', '#477a45'], roccia: ['#aeb2ad', '#868a86', '#5f625f'],
+    ferro: ['#d07a3a', '#aeb2ad', '#ffd34d'], miniera: ['#d07a3a', '#868a86', '#ffd34d'], grotta: ['#aeb2ad', '#5f625f'], cespuglio: ['#56904a', '#3c6e34', '#5a63d8'],
+    erba: ['#7fb85a', '#5a9140'], erbe: ['#7fb85a', '#f4f1e2'], canne: ['#7d8c46', '#6b4527'], fungo: ['#c8402f', '#efe6d2'], rottami: ['#9aa1a6', '#ffd34d', '#8a5a35'] };
+  const TREES = ['albero', 'pino'];
+  function burst(e, n, big) {
+    const cols = CHIPS[e.type] || ['#d9c9a0', '#a98a5e'];
+    let h = '';
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = (big ? 26 : 14) + Math.random() * (big ? 26 : 18);
+      h += `<i style="--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(-Math.abs(Math.sin(a)) * r - 6)}px;--c:${cols[Math.floor(Math.random() * cols.length)]};--t:${(0.4 + Math.random() * 0.3).toFixed(2)}s"></i>`;
+    }
+    fxMarker('chips', h, 800, e);
+  }
+  function hitFx(e) {
+    if (!e.marker) return;
+    burst(e, TREES.includes(e.type) || e.type === 'roccia' ? 5 : 3);
+    const el = e.marker.getElement();
+    if (el) { el.classList.remove('thud'); void el.offsetWidth; el.classList.add('thud'); }
+  }
+  // la risorsa cade o si sbriciola e quello che raccogli vola nello zaino
+  function gatherFx(e, items) {
+    if (!e.marker) return;
+    const el = e.marker.getElement(), sp = el && el.querySelector('span');
+    burst(e, 9, true);
+    HAPTIC.buzz(TREES.includes(e.type) ? [12, 60, 35] : 18);
+    if (sp && !NODES[e.type].explore) {
+      const w = el.offsetWidth, m = L.marker([e.lat, e.lng], { interactive: false, keyboard: false,
+        icon: L.divIcon({ className: el.className.replace(/leaflet-\S+|working|thud/g, '') + (TREES.includes(e.type) ? ' felled' : ' plucked'), html: `<span>${sp.innerHTML}</span>`, iconSize: [w, w], iconAnchor: [w / 2, w * 0.94] }) }).addTo(map);
+      setTimeout(() => m.remove(), 650);
+      if (TREES.includes(e.type)) SFX.play('fall');
+    }
+    const bag = $('#bar [data-open=inv]');
+    if (!bag || !bag.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = map.latLngToContainerPoint([e.lat, e.lng]), to = bag.getBoundingClientRect();
+    let i = 0;
+    for (const k of Object.keys(items)) for (let n = 0; n < Math.min(3, items[k]) && i < 6; n++, i++) {
+      const f = document.createElement('div');
+      f.className = 'fly'; f.innerHTML = itemArt(k);
+      f.style.left = from.x - 14 + 'px'; f.style.top = from.y - 34 + 'px';
+      document.body.appendChild(f);
+      const dx = to.left + to.width / 2 - from.x, dy = to.top + 20 - from.y + 34;
+      const an = f.animate([{ transform: 'translate(0,0) scale(.6)', opacity: 0 }, { transform: `translate(${(Math.random() - 0.5) * 50}px,-34px) scale(1.1)`, opacity: 1, offset: 0.3 }, { transform: `translate(${dx}px,${dy}px) scale(.5)`, opacity: 0.9 }],
+        { duration: 560 + i * 60, easing: 'ease-in', delay: i * 45, fill: 'both' });
+      const last = i === 0;
+      an.onfinish = () => { f.remove(); if (last) { bag.classList.remove('bump'); void bag.offsetWidth; bag.classList.add('bump'); } };
+      setTimeout(() => f.remove(), 1500);
+    }
+  }
   function addFoot() {
     const deg = Math.round(90 - facing * 180 / Math.PI);
     feet.push(fxMarker('foot', `<i style="transform:rotate(${deg}deg)"></i>`, 9000));
@@ -2809,6 +3263,35 @@
   function addRipple() { fxMarker('ripple', '<i></i>', 1600); }
 
   // ---------- Cane ----------
+  // il cane avvisa quando i lupi sono ancora lontani e ogni tanto trova qualcosa
+  const PET_LOOT = { fitto: [{ fungo: 2 }, { erbe: 1 }, { pelle: 1 }], bosco: [{ fungo: 1 }, { legno: 3 }, { erbe: 1 }], roccia: [{ ferroGrezzo: 1 }, { pietra: 3 }], sabbia: [{ perla: 1 }, { pesce: 1 }],
+    palude: [{ erbe: 2 }, { fibra: 4 }], prato: [{ bacche: 3 }, { semeGrano: 1 }, { corda: 1 }], campi: [{ semePatata: 1 }, { grano: 2 }] };
+  let petFindT = 150, petBarkT = 0;
+  function petFind(pt, dt) {
+    if (now() > petBarkT) {
+      let w = null, wd = 130;
+      for (const x of wolves) { const d = dist(x, S.pos); if (!x.dead && d < wd) { wd = d; w = x; } }
+      if (w && (isNight() || w.deep)) {
+        petBarkT = now() + 45000;
+        SFX.play('woof'); HAPTIC.buzz([20, 60, 20]);
+        const v = vecM(S.pos, w);
+        toast(`🐕 ${pt.name} ringhia verso ${COMPASS[(Math.round(Math.atan2(v.y, v.x) / (Math.PI / 4)) + 8) % 8]}: lupi a ${Math.round(wd)} m`, 'warn');
+      }
+    }
+    if (!moving || atHome || swimming) return;
+    petFindT -= dt;
+    if (petFindT > 0) return;
+    petFindT = 170 + Math.random() * 150;
+    const list = PET_LOOT[terr];
+    if (!list) return;
+    const loot = list[Math.floor(Math.random() * list.length)], k = Object.keys(loot)[0];
+    if (roomFor(S.inv, capacity(), k) < loot[k]) return;
+    give(loot);
+    SFX.play('woof'); SFX.play('pickup');
+    fxMarker('chips', Array.from({ length: 6 }, (_, i) => `<i style="--x:${(i - 3) * 7}px;--y:-18px;--c:#8a6a42;--t:.5s"></i>`).join(''), 700, petE || S.pos);
+    toast(`🐕 ${pt.name} ha scavato e trovato: ${itemsText(loot)}`, 'quest');
+  }
+  const COMPASS = ['est', 'nord-est', 'nord', 'nord-ovest', 'ovest', 'sud-ovest', 'sud', 'sud-est'];
   function updatePet(dt) {
     const pt = S.pet;
     const away = !pt || (pt.down && pt.down > now());
@@ -2822,6 +3305,7 @@
     }
     pt.hp = Math.min(pt.max, pt.hp + dt * 0.4);
     petE.cd -= dt;
+    petFind(pt, dt);
     let foe = null, fd = 24;
     for (const w of ents.values()) {
       if (w.kind !== 'animal' || w.dead || isGone(w)) continue;
@@ -2929,16 +3413,28 @@
     const go = (p, label) => `<b>${label}</b><br><button data-go="${p.lat},${p.lng}">🚶 Vai qui</button>`;
     for (const f of S.found) {
       const d = NODES[f.t];
-      if (!d) continue;
+      if (!d || d.landmark) continue;
       L.marker([f.lat, f.lng], { icon: wmIcon(d.icon) }).bindPopup(go(f, esc(f.n ? `${d.name} · ${f.n}` : d.name))).addTo(wmLayer);
     }
     for (const st of S.structs) {
       const d = STRUCTS[st.type];
-      if (d.wall || d.trap || d.floor || st.type === 'torcia') continue;
+      if (d.wall || d.trap || d.floor || d.bridge || d.home || st.type === 'torcia') continue;
       const bed = st.type === 'tenda' || st.type === 'letto';
       const far = dist(st, S.pos) > 80;
       L.marker([st.lat, st.lng], { icon: wmIcon(d.icon, bed ? 'bed' : 'small') })
         .bindPopup(go(st, d.name) + (bed && far ? ` <button class="travel" data-travel="${st.id}">⚡ Viaggia</button><br><small>${travelCost(st).txt}</small>` : '')).addTo(wmLayer);
+    }
+    // punti di riferimento della zona: quelli mai visti sono solo una sagoma
+    for (const l of landmarksNear(S.pos, 3000)) {
+      const seen = S.found.some(f => f.id === l.id);
+      L.marker([l.lat, l.lng], { icon: wmIcon(PIX.sprite('lm_' + l.look, season), 'lm' + (seen ? '' : ' unk')) })
+        .bindPopup(go(l, seen ? esc(l.name) : 'Qualcosa svetta all\'orizzonte…')).addTo(wmLayer);
+    }
+    if (S.ch) {
+      const lit = S.ch.stage >= CHAPTER.length, far = dist(S.ch, S.pos) > 80;
+      L.marker([S.ch.lat, S.ch.lng], { icon: wmIcon(PIX.sprite(lit ? 'lm_faroAcceso' : 'lm_faro'), 'lm ch') })
+        .bindPopup(go(S.ch, lit ? 'Il tuo faro' : 'Il vecchio faro') + (lit && far ? ` <button class="travel" data-travel="faro">⚡ Viaggia</button><br><small>${travelCost(S.ch).txt}</small>` : '')).addTo(wmLayer);
+      if (S.ch.stage === 2) L.marker([S.ch.cave.lat, S.ch.cave.lng], { icon: wmIcon('🕳️') }).bindPopup(go(S.ch.cave, 'La grotta della lente')).addTo(wmLayer);
     }
     S.pins.forEach((pn, i) => {
       L.marker([pn.lat, pn.lng], { icon: wmIcon('📍', 'pin') }).bindPopup(go(pn, esc(pn.name)) + ` <button class="ghost" data-delpin="${i}">Elimina</button>`).addTo(wmLayer);
@@ -2979,7 +3475,7 @@
       moveTo = { lat, lng }; setDest(moveTo);
       toast(`In cammino: ${Math.round(dist(S.pos, moveTo))} m`);
     } else if (b.dataset.travel) {
-      fastTravel(+b.dataset.travel);
+      fastTravel(b.dataset.travel === 'faro' ? 'faro' : +b.dataset.travel);
     } else if (b.dataset.diary) {
       openDiary();
     } else if (b.dataset.delpin) {
@@ -2996,7 +3492,7 @@
     return { food, water, txt: `${km.toFixed(1)} km · 🍖 -${food} · 💧 -${water}` };
   }
   function fastTravel(id) {
-    const st = S.structs.find(x => x.id === id);
+    const st = id === 'faro' ? { ...S.ch, type: 'lm_faroAcceso' } : S.structs.find(x => x.id === id);
     if (!st) return;
     if (S.gps) return toast('In modalità GPS devi camminare davvero!', 'warn');
     if (siegeNow()) return toast('Durante un assedio non puoi lasciare il campo!', 'warn');
@@ -3046,8 +3542,10 @@
   // ---------- Tutorial ----------
   function tutorialTick() {
     const box = $('#tut'), arrow = $('#tutArrow');
+    document.body.dataset.hint = '';
     if (S.tut >= TUTORIAL.length) { box.hidden = true; arrow.hidden = true; return; }
     const st = TUTORIAL[S.tut];
+    if (st.hint && $('#sheet').hidden && !placing && (!st.ready || st.ready(S))) document.body.dataset.hint = st.hint;
     if (st.done(S.c, S)) {
       S.tut++;
       addXp('vita', 3);
@@ -3057,7 +3555,8 @@
       return tutorialTick();
     }
     box.hidden = false;
-    $('#tutText').textContent = `${S.tut + 1}/${TUTORIAL.length} · ${st.t}`;
+    $('#tutText').textContent = typeof st.t === 'function' ? st.t(S) : st.t;
+    box.style.setProperty('--p', `${Math.round(100 * S.tut / TUTORIAL.length)}%`);
     // freccia verso la cosa da cercare
     let best = null, bd = 400;
     if (st.find) {
@@ -3174,7 +3673,10 @@
         <li><b>Muoversi:</b> tocca la mappa o usa la levetta. Il pulsante arancione fa l'azione più vicina.</li>
         <li><b>Zaino:</b> ha spazi limitati. Costruisci una cassa 📦 e crea zaini più grandi.</li>
         <li><b>Attrezzi:</b> si consumano. Riparali al banco da lavoro 🛠️.</li>
-        <li><b>Luoghi veri:</b> chiese e monumenti 🏛️, negozi 🏚️ e farmacie 💊 nascondono oggetti rari. Nei parchi e nei boschi ci sono più risorse.</li>
+        <li><b>Terreni:</b> nelle colline rocciose trovi ferro e miniere ⛏️, nel bosco fitto 🌲 tanto legno e funghi ma anche lupi di giorno, nella palude 🐸 canne ed erbe.</li>
+        <li><b>Orientarsi:</b> sul bordo dello schermo vedi la direzione di casa 🏠, del capitolo 📖 e del punto di riferimento più vicino. Toccali per andarci.</li>
+        <li><b>Ponti:</b> con il legno costruisci una passerella 🌉 sull'acqua, un pezzo alla volta.</li>
+        <li><b>Casa:</b> letto, camino, tavolo, dispensa, tappeto e finestra la rendono accogliente: chi ci dorme impara più in fretta il giorno dopo.</li>
         <li><b>Meteo:</b> è quello reale. La pioggia spegne i fuochi scoperti (usa la tettoia 🛖), il freddo richiede un mantello 🧥. Tocca l'orologio per i dettagli.</li>
         <li><b>Animali:</b> caccia cervi 🦌 e cinghiali 🐗, cattura galline 🐔 con la corda per il pollaio, pesca 🎣 nei fiumi e laghi. Attento agli orsi 🐻.</li>
         <li><b>Assedi:</b> ogni 7 notti arriva un branco che non teme il fuoco. Difenditi con muri 🪵🧱 e trappole 🪤.</li>
@@ -3304,7 +3806,7 @@
     if (S.pts) $('#bar').classList.add('pts');
     updateSeason();
     resume();
-    if (isNew) openLook(showIntro);
+    if (isNew) openLook();
     else if (S.seenVer !== GAME_VERSION) {
       S.seenVer = GAME_VERSION;
       showNews();
@@ -3365,6 +3867,7 @@
     addEventListener('keydown', () => SFX.unlock());
     $('#quest').onclick = () => openSheet('quest');
     $('#evchip').onclick = evGo;
+    $('#cmp').onclick = ev => { const b = ev.target.closest('[data-ll]'); if (b && running) walkTo(...b.dataset.ll.split(',').map(Number)); };
     $('#clock').onclick = () => running && weatherInfo();
     $('#menuBtn').onclick = () => running && openMenu();
     $('#mapBtn').onclick = () => running && openWorldMap();
@@ -3392,6 +3895,6 @@
   boot();
 
   // per i test
-  window.__shg = { get map() { return map; }, gridDirty, checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get base() { return baseLayer; }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { roofs, onBridge, gatherFx, build, get chapter() { return S.ch; }, get outZoom() { return outZoom; }, get map() { return map; }, gridDirty, checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get base() { return baseLayer; }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

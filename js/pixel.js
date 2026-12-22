@@ -12,6 +12,8 @@ const PIX = (() => {
     grass:  { base: '#4b7a34', vary: ['#477431', '#4f8037', '#44702f'], tuft: ['#3a6328', '#5f9142'], tufts: 26, dots: ['#e6cf4a', '#9a7fd0', '#e9e6d2'], ndots: 5 },
     forest: { base: '#3e6a2d', vary: ['#3a6429', '#426f30', '#375e27'], tuft: ['#2c5121', '#4f7f3a'], tufts: 36, dots: ['#7a5a3a'], ndots: 3 },
     meadow: { base: '#558338', vary: ['#50803a', '#5a8a3c', '#4d7a33'], tuft: ['#416d2c', '#6c9d4a'], tufts: 30, dots: ['#e6cf4a', '#d8605a', '#f0ecd8', '#9a7fd0'], ndots: 10 },
+    swamp:  { base: '#51663a', vary: ['#4b5f36', '#586d3e', '#465932'], tuft: ['#37492a', '#74854a'], tufts: 26, pools: ['#3f6a6a', '#58888a'], dots: ['#a9b56a'], ndots: 6 },
+    deep:   { base: '#2c5125', vary: ['#284b22', '#305728', '#25451f'], tuft: ['#1d3a1a', '#3c6a30'], tufts: 40, dots: ['#6a4a2e', '#a34a3a'], ndots: 5 },
     farm:   { base: '#8f8a45', vary: ['#878241', '#97924a', '#7f7a3c'], rows: '#6f6a35', tuft: ['#a59f55'], tufts: 10, dots: [], ndots: 0 },
     sand:   { base: '#d6c084', vary: ['#cfb97c', '#dcc78c', '#c9b276'], tuft: ['#bda56c'], tufts: 14, dots: ['#efe2b4'], ndots: 6 },
     rock:   { base: '#8a877c', vary: ['#837f75', '#918e83', '#7c796f'], tuft: ['#6c6a62', '#a19e93'], tufts: 20, dots: [], ndots: 0 },
@@ -29,11 +31,15 @@ const PIX = (() => {
     autunno: {
       grass: { base: '#6c7a36', vary: ['#677433', '#727f3a', '#626f31'], tuft: ['#55602a', '#8a8f45'], dots: ['#c8702e', '#e0a43a', '#a84a2a'] },
       forest: { base: '#6a5a2c', vary: ['#635428', '#715f30', '#5c4e25'], tuft: ['#4c4020', '#a2702e'], dots: ['#c8702e', '#a84a2a'] },
+      deep: { base: '#4f4524', vary: ['#494020', '#564b28', '#42391c'], tuft: ['#352d16', '#7c5a28'], dots: ['#c8702e', '#a84a2a'] },
+      swamp: { base: '#5d5c34', vary: ['#565530', '#646338'], tuft: ['#423f24', '#8a8248'] },
       meadow: { base: '#77803a', vary: ['#717a37', '#7d863e', '#6b7434'], dots: ['#c8702e', '#e0a43a'] },
     },
     inverno: {
       grass: { base: '#dfe7ea', vary: ['#d8e1e5', '#e6edf0', '#d2dbe0'], tuft: ['#b9c7cf', '#f4f8fa'], dots: ['#9fb0ba'], ndots: 4 },
       forest: { base: '#8fa898', vary: ['#86a090', '#98b0a0', '#7d9888'], tuft: ['#4a6b4e', '#dfe8ea'], tufts: 40, dots: ['#3a5a3e', '#eef3f5'], ndots: 12 },
+      deep: { base: '#6c8878', vary: ['#658070', '#748f80', '#5d7768'], tuft: ['#33523a', '#d3dee0'], dots: ['#2c4630', '#eef3f5'], ndots: 10 },
+      swamp: { base: '#a9b5aa', vary: ['#a1ada2', '#b3beb4'], tuft: ['#6e7d5c', '#d8e1e0'], pools: ['#8fb4c8', '#c2dbe6'], dots: [] },
       meadow: { base: '#e4ebee', vary: ['#dde5e9', '#eaf0f2'], tuft: ['#c2cfd6', '#f6f9fa'], dots: [] },
       farm: { base: '#d9dfde', vary: ['#d2d9d8', '#e0e5e4'], rows: '#bcc5c6', tuft: [] },
       water: { base: '#5a8db5', vary: ['#5788b0', '#5d91b9'], wave: ['#a9cbe4', '#4a7ba3'] },
@@ -60,6 +66,11 @@ const PIX = (() => {
       const x = Math.floor(r() * SIZE), y = Math.floor(r() * SIZE), l = 2 + Math.floor(r() * 4);
       for (let k = 0; k < l; k++) set(x + k, y, d.wave[0]);
       for (let k = 1; k < l - 1; k++) set(x + k, y + 1, d.wave[1]);
+    }
+    // pozze d'acqua della palude
+    if (d.pools) for (let i = 0; i < 6; i++) {
+      const cx = r() * SIZE, cy = r() * SIZE, w = 2 + r() * 4, h = 1 + r() * 2;
+      for (let y = -4; y <= 4; y++) for (let x = -7; x <= 7; x++) if ((x * x) / (w * w) + (y * y) / (h * h) < 1) set(Math.floor(cx + x), Math.floor(cy + y), y <= -h + 1 ? d.pools[1] : d.pools[0]);
     }
     // ciuffi d'erba: due o tre fili verticali, scuri alla base e chiari in cima
     for (let i = 0; i < (d.tuft.length ? d.tufts : 0); i++) {
@@ -409,6 +420,182 @@ const PIX = (() => {
     return g;
   };
 
+  // ---------- nuovi: palude, bosco fitto, miniere ----------
+  const rect = (g, x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(g, x, y, c); };
+  S.canne = () => {
+    const g = grid(16, 20), dk = '#5b6a34', md = '#7d8c46', br = '#6b4527';
+    shadow(g, 8, 19, 6);
+    for (const [x, top, c] of [[3, 7, dk], [5, 3, md], [7, 6, dk], [8, 1, md], [10, 5, dk], [12, 4, md], [13, 9, dk]]) {
+      for (let y = top; y <= 18; y++) put(g, x, y, c);
+      if (top < 6) { rect(g, x, top, x, top + 3, br); put(g, x, top - 1, md); }
+    }
+    outline(g, K);
+    return g;
+  };
+  S.fungo = () => {
+    const g = grid(16, 13);
+    shadow(g, 8, 12, 6);
+    const one = (x, y, r, c, d) => { rect(g, x - 1, y, x, y + 4, '#efe6d2'); for (let i = 0; i < r; i++) rect(g, x - r + i, y - 1 - i, x + r - 1 - i, y - 1 - i, i ? c : d); put(g, x - 2, y - 2, '#f6efe0'); put(g, x + 1, y - 1, '#f6efe0'); };
+    one(6, 7, 4, '#c8402f', '#98291d'); one(12, 8, 3, '#b8743a', '#8a5326');
+    outline(g, K);
+    return g;
+  };
+  S.miniera = () => {
+    const g = grid(24, 20), c = ['#565a58', '#7d827e', '#a5aaa5'];
+    shadow(g, 12, 19, 11);
+    blob(g, 7, 13, 6, c, 31); blob(g, 17, 13, 6, c, 33); blob(g, 12, 9, 7, c, 35);
+    rect(g, 7, 10, 16, 18, '#191512'); rect(g, 6, 9, 7, 18, '#7a5233'); rect(g, 16, 9, 17, 18, '#7a5233'); rect(g, 5, 8, 18, 9, '#9a6a3e');
+    rect(g, 9, 18, 14, 18, '#8a5a35'); rect(g, 10, 14, 10, 18, '#9aa1a6'); rect(g, 13, 14, 13, 18, '#9aa1a6');
+    put(g, 4, 12, '#d07a3a'); put(g, 19, 11, '#d07a3a'); put(g, 20, 14, '#d07a3a');
+    outline(g, K);
+    return g;
+  };
+  S.rana = () => {
+    const g = grid(14, 10), c = '#6aa03e', d = '#477028';
+    shadow(g, 7, 9, 5);
+    rect(g, 3, 4, 10, 7, c); rect(g, 9, 5, 11, 8, d); rect(g, 2, 8, 4, 8, d); rect(g, 3, 7, 8, 7, '#c9d99a');
+    rect(g, 3, 2, 4, 3, c); rect(g, 6, 2, 7, 3, c); put(g, 3, 3, K); put(g, 6, 3, K);
+    outline(g, K);
+    return g;
+  };
+  // ---------- punti di riferimento, grandi ----------
+  const stone = (g, x0, y0, x1, y1, a = '#8d8a80', b = '#a9a69b', l = '#6a675f') => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(g, x, y, y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 3) % 6 === 0 ? l : x > (x0 + x1) / 2 ? b : a);
+  };
+  S.lm_torre = () => {
+    const g = grid(28, 44);
+    shadow(g, 14, 43, 11);
+    stone(g, 7, 9, 20, 42); stone(g, 5, 38, 22, 42);
+    for (const x of [6, 10, 14]) rect(g, x, 4, x + 2, 8, '#8d8a80');
+    rect(g, 6, 8, 19, 9, '#6a675f'); rect(g, 18, 9, 20, 14, null);
+    rect(g, 11, 33, 16, 42, '#1d1a17'); rect(g, 12, 32, 15, 32, '#1d1a17'); rect(g, 12, 17, 14, 21, '#1d1a17');
+    for (const [x, y] of [[7, 20], [8, 21], [7, 26], [8, 27], [8, 28], [19, 30], [18, 31], [19, 32], [20, 36], [7, 36]]) rect(g, x, y, x + 1, y + 1, '#4f7f3a');
+    outline(g, K);
+    return g;
+  };
+  S.lm_quercia = () => {
+    const g = grid(46, 46), c = ['#234a24', '#35682f', '#558a40'];
+    shadow(g, 23, 45, 16);
+    rect(g, 19, 26, 27, 44, '#5a3b22'); rect(g, 23, 26, 26, 43, '#7a5233'); rect(g, 15, 42, 31, 44, '#5a3b22'); rect(g, 12, 44, 34, 44, '#5a3b22');
+    blob(g, 10, 22, 9, c, 41); blob(g, 36, 22, 9, c, 43); blob(g, 23, 25, 9, c, 44); blob(g, 15, 12, 10, c, 45); blob(g, 31, 12, 10, c, 47); blob(g, 23, 10, 9.5, c, 49);
+    for (const [x, y] of [[8, 29], [17, 33], [30, 33], [38, 29]]) { put(g, x, y, K); rect(g, x - 1, y + 1, x + 1, y + 3, '#ffd34d'); put(g, x, y + 2, '#fff2a8'); }
+    outline(g, K);
+    return g;
+  };
+  S.lm_faro = (lit) => {
+    const g = grid(28, 50);
+    shadow(g, 14, 49, 11);
+    for (let y = 14; y <= 47; y++) { const r = 5 + Math.floor((y - 14) / 9); const red = Math.floor((y - 14) / 7) % 2 === 1; for (let x = 14 - r; x < 14 + r; x++) put(g, x, y, red ? (x > 14 ? '#c2503c' : '#9c3a2b') : x > 14 ? '#efe9dc' : '#cfc7b6'); }
+    rect(g, 6, 12, 21, 13, '#4a4f55'); rect(g, 9, 5, 18, 11, lit ? '#ffd34d' : '#39424a'); rect(g, 11, 6, 16, 10, lit ? '#fff6c8' : '#55616b');
+    rect(g, 9, 5, 9, 11, '#4a4f55'); rect(g, 18, 5, 18, 11, '#4a4f55'); rect(g, 8, 4, 19, 4, '#9c3a2b'); rect(g, 10, 2, 17, 3, '#c2503c'); rect(g, 13, 0, 14, 1, '#4a4f55');
+    rect(g, 12, 40, 16, 47, '#5a3b22'); rect(g, 13, 24, 15, 27, '#2a3440'); stone(g, 3, 46, 24, 48);
+    if (!lit) for (const [x, y] of [[10, 18], [11, 19], [11, 20], [17, 32], [16, 33], [17, 34], [9, 36]]) put(g, x, y, K);
+    outline(g, K);
+    return g;
+  };
+  S.lm_faroAcceso = () => S.lm_faro(true);
+  S.lm_cerchio = () => {
+    const g = grid(46, 28);
+    shadow(g, 23, 26, 21);
+    const men = (x, y, w, h) => { rect(g, x, y - h, x + w, y, '#7c7a72'); rect(g, x + Math.ceil(w / 2), y - h, x + w, y, '#a3a096'); put(g, x, y - h, null); rect(g, x, y - 2, x + 1, y, '#4f7f3a'); };
+    men(12, 14, 4, 9); men(21, 13, 4, 10); men(30, 14, 4, 9);
+    rect(g, 11, 3, 26, 5, '#8d8a80');
+    men(4, 20, 5, 11); men(37, 20, 5, 11); men(12, 26, 5, 10); men(28, 26, 5, 8);
+    rect(g, 20, 18, 25, 20, '#8d8a80'); rect(g, 22, 17, 23, 17, '#7fd0e6');
+    outline(g, K);
+    return g;
+  };
+  S.lm_mulino = () => {
+    const g = grid(42, 46);
+    shadow(g, 21, 45, 11);
+    for (let y = 18; y <= 44; y++) { const r = 6 + Math.floor((y - 18) / 7); for (let x = 21 - r; x < 21 + r; x++) put(g, x, y, y % 6 === 5 ? '#b9ac90' : x > 21 ? '#e2d7bf' : '#c9bc9f'); }
+    for (let i = 0; i < 7; i++) rect(g, 14 + i, 17 - i, 27 - i, 17 - i, i % 2 ? '#8a4a2c' : '#a65c38');
+    rect(g, 18, 36, 23, 44, '#5a3b22'); rect(g, 19, 26, 22, 29, '#2a3440');
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (let i = 2; i < 15; i++) {
+      const x = 21 + dx * i, y = 18 + dy * i;
+      put(g, x, y, '#6b4527'); put(g, x + dx, y, '#6b4527');
+      if (i > 4) for (let k = 1; k < 5; k++) put(g, x - dx * k * (dx === dy ? 1 : -1) * 0 + (dx === dy ? k * dx : 0), y + (dx === dy ? 0 : k * dy), k % 2 ? '#f3ead8' : '#d9cfb9');
+    }
+    rect(g, 20, 17, 22, 19, '#4a3426');
+    outline(g, K);
+    return g;
+  };
+  S.lm_statua = () => {
+    const g = grid(28, 42), a = '#7f8580', b = '#a4aaa5', d = '#5c625e';
+    shadow(g, 14, 41, 11);
+    stone(g, 4, 34, 23, 40); rect(g, 6, 32, 21, 33, '#a9a69b');
+    rect(g, 8, 17, 19, 31, a); rect(g, 14, 17, 19, 31, b); rect(g, 10, 6, 17, 15, a); rect(g, 14, 6, 17, 15, b);
+    rect(g, 9, 4, 18, 6, d); for (const x of [9, 13, 17]) rect(g, x, 2, x + 1, 3, d);
+    rect(g, 11, 10, 12, 10, K); rect(g, 15, 10, 16, 10, K); rect(g, 11, 13, 16, 16, d);
+    rect(g, 5, 18, 7, 27, a); rect(g, 20, 18, 22, 27, d); rect(g, 13, 12, 14, 31, '#8a5a35');
+    for (const [x, y] of [[8, 17], [9, 17], [19, 22], [6, 34], [18, 33], [10, 31], [12, 4]]) rect(g, x, y, x + 1, y + 1, '#4f7f3a');
+    outline(g, K);
+    return g;
+  };
+  // ---------- mobili ----------
+  S.tavolo = () => {
+    const g = grid(18, 14);
+    shadow(g, 9, 13, 8);
+    rect(g, 1, 4, 16, 8, '#b8875a'); rect(g, 1, 6, 16, 6, '#a0703f'); rect(g, 1, 9, 16, 9, '#7a5233');
+    rect(g, 2, 10, 3, 12, '#7a5233'); rect(g, 14, 10, 15, 12, '#7a5233');
+    rect(g, 4, 4, 6, 6, '#efe9dc'); put(g, 5, 5, '#c8402f'); rect(g, 11, 2, 12, 5, '#7fa8c8');
+    outline(g, K);
+    return g;
+  };
+  S.camino = () => {
+    const g = grid(18, 22);
+    shadow(g, 9, 21, 8);
+    stone(g, 5, 1, 12, 8); stone(g, 1, 9, 16, 20); rect(g, 1, 8, 16, 9, '#7a5233');
+    rect(g, 5, 13, 12, 20, '#1d1612'); rect(g, 5, 19, 12, 20, '#5a3b22');
+    outline(g, K);
+    return g;
+  };
+  S.dispensa = () => {
+    const g = grid(16, 20), w = '#8a5a35';
+    shadow(g, 8, 19, 7);
+    rect(g, 1, 1, 14, 18, w); for (const y of [3, 9, 15]) rect(g, 2, y, 13, y + (y === 15 ? 2 : 4), '#4a2f1b');
+    rect(g, 3, 5, 5, 7, '#c8402f'); rect(g, 7, 4, 9, 7, '#e0a43a'); rect(g, 11, 6, 12, 7, '#6aa03e');
+    rect(g, 3, 11, 6, 13, '#d9c9a0'); rect(g, 9, 10, 10, 13, '#7fa8c8'); rect(g, 4, 16, 11, 17, '#b8875a');
+    outline(g, K);
+    return g;
+  };
+  S.tappeto = () => {
+    const g = grid(22, 14);
+    rect(g, 1, 1, 20, 12, '#a8402f'); rect(g, 3, 3, 18, 10, '#d9a521'); rect(g, 4, 4, 17, 9, '#a8402f');
+    for (let x = 6; x <= 15; x += 3) rect(g, x, 6, x + 1, 7, '#f3ead8');
+    for (let y = 1; y <= 12; y += 2) { put(g, 0, y, '#f3ead8'); put(g, 21, y, '#f3ead8'); }
+    return g;
+  };
+  S.finestra = () => {
+    const g = grid(18, 16);
+    for (let y = 1; y <= 14; y++) rect(g, 0, y, 17, y, y % 4 === 0 ? '#3f2614' : '#6d4527');
+    rect(g, 4, 3, 13, 12, '#c99a62'); rect(g, 5, 4, 12, 11, '#8cc4e0'); rect(g, 8, 4, 9, 11, '#c99a62'); rect(g, 5, 7, 12, 8, '#c99a62'); put(g, 6, 5, '#e4f4fb'); put(g, 11, 9, '#e4f4fb');
+    outline(g, K);
+    return g;
+  };
+  S.ponte = () => {
+    const g = grid(20, 14);
+    rect(g, 0, 9, 19, 13, '#3f7fb2');
+    for (let x = 1; x < 19; x += 3) rect(g, x, 4, x + 1, 9, (x % 2) ? '#c89c64' : '#b8875a');
+    rect(g, 0, 3, 19, 3, '#7a5233'); rect(g, 0, 10, 19, 10, '#5a3b22');
+    for (const x of [1, 10, 18]) rect(g, x, 1, x, 12, '#5a3b22');
+    return g;
+  };
+  // ---------- oggetti ----------
+  S.zuppaFunghi = () => {
+    const g = grid(16, 14);
+    rect(g, 2, 6, 13, 9, '#8a5a35'); rect(g, 4, 10, 11, 11, '#6b4527'); rect(g, 3, 5, 12, 6, '#d9b27a');
+    rect(g, 5, 4, 7, 5, '#c8402f'); rect(g, 9, 5, 11, 5, '#b8743a'); put(g, 6, 1, '#cfd8dc'); put(g, 9, 2, '#cfd8dc');
+    outline(g, K);
+    return g;
+  };
+  S.lente = () => {
+    const g = grid(16, 16);
+    blob(g, 8, 8, 6, ['#6fb3d2', '#a5d8ec', '#e4f6fc'], 51);
+    outline(g, '#c99a2e');
+    return g;
+  };
+
   // ---------- conversione automatica in pixel dei disegni ----------
   // ogni disegno SVG viene ridotto a una griglia piccola con bordo netto: tutto lo stile resta uniforme
   const baked = {};
@@ -452,10 +639,10 @@ const PIX = (() => {
 
   // colori delle chiome per stagione
   const LEAF = { autunno: ['#7a3e1a', '#c0662a', '#e3a33c'] };
-  const SNOWY = ['pino', 'albero', 'cespuglio', 'tettoia', 'tenda', 'roccia', 'ferro'];
+  const SNOWY = ['lm_quercia', 'lm_cerchio', 'miniera', 'pino', 'albero', 'cespuglio', 'tettoia', 'tenda', 'roccia', 'ferro'];
   function seasonal(g, key, season) {
-    if (season === 'autunno' && key === 'albero') {
-      const map = { '#2f5a2c': LEAF.autunno[0], '#3f7a38': LEAF.autunno[1], '#5f9a4a': LEAF.autunno[2], '#7fb45c': '#f0c35a' };
+    if (season === 'autunno' && (key === 'albero' || key === 'lm_quercia')) {
+      const map = { '#234a24': LEAF.autunno[0], '#35682f': LEAF.autunno[1], '#558a40': LEAF.autunno[2], '#2f5a2c': LEAF.autunno[0], '#3f7a38': LEAF.autunno[1], '#5f9a4a': LEAF.autunno[2], '#7fb45c': '#f0c35a' };
       for (const row of g) for (let x = 0; x < row.length; x++) if (map[row[x]]) row[x] = map[row[x]];
     }
     if (season === 'inverno' && SNOWY.includes(key)) {
@@ -491,7 +678,7 @@ const PIX = (() => {
   function sprite(key, season = 'primavera') {
     if (!S[key]) return null;
     const ck = key + season;
-    if (!cache[ck]) cache[ck] = toSvg(seasonal(S[key](), key, season), '', key === 'falo' ? flame(5, 3) : '');
+    if (!cache[ck]) cache[ck] = toSvg(seasonal(S[key](), key, season), '', key === 'falo' ? flame(5, 3) : key === 'camino' ? flame(5, 14) : '');
     return cache[ck];
   }
   return { texture, attach, preload, base, cssTexture, sprite, player, has: k => !!S[k], bake, baked, on, grid: gridOf, texPixels: texPixelsC };

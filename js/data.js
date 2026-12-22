@@ -58,6 +58,8 @@ const ITEMS = {
   carneSecca:   { name: 'Carne essiccata',  icon: '🥓', use: { food: 22 }, verb: 'Mangia' },
   formaggio:    { name: 'Formaggio',        icon: '🧀', use: { food: 30, hp: 3 }, verb: 'Mangia' },
   latte:        { name: 'Latte',            icon: '🥛', use: { water: 20, food: 10 }, verb: 'Bevi' },
+  fungo:        { name: 'Funghi',           icon: '🍄', use: { food: 6 }, verb: 'Mangia' },
+  zuppaFunghi:  { name: 'Zuppa di funghi',  icon: '🥣', use: { food: 38, water: 15, hp: 8 }, verb: 'Mangia' },
   marcio:       { name: 'Cibo andato a male', icon: '🤢', use: { food: 4, hp: -8 }, verb: 'Mangia' },
   // salute
   erbe:         { name: 'Erbe medicinali',  icon: '🌿', use: { hp: 4 }, verb: 'Mastica' },
@@ -83,6 +85,7 @@ const ITEMS = {
   cappelloEsp:  { name: 'Cappello da esploratore', icon: '🤠', tool: true, slot: 'testa', sun: true, warm: 1, armor: 1 },
   stivaliMonte: { name: 'Scarponi da montagna', icon: '🥾', tool: true, slot: 'piedi', speed: 0.15, warm: 1, climb: true },
   perla:        { name: 'Perla',            icon: '🦪' },
+
 };
 
 // Posti dell'equipaggiamento
@@ -175,6 +178,21 @@ const NODES = {
     name: 'Erba alta', icon: '🌿', respawn: 120,
     gather() { return { items: { fibra: 3 }, time: 0.8 }; },
   },
+  canne: {
+    name: 'Canneto', icon: '🎋', respawn: 150,
+    gather() { return { items: { fibra: 5 }, time: 1.0 }; },
+  },
+  fungo: {
+    name: 'Funghi', icon: '🍄', respawn: 260,
+    gather() { return { items: { fungo: 2 }, time: 0.8 }; },
+  },
+  miniera: {
+    name: 'Miniera abbandonata', icon: '⛏️', cls: 'poi', respawn: 700, explore: true,
+    gather(inv) {
+      if (!inv.piccone && !inv.picconeFerro) return { error: 'Serve un piccone ⛏️ per scavare nella miniera' };
+      return { items: rollLoot([['ferroGrezzo', 5, 1], ['pietra', 4, 0.8], ['oro', 1, 0.25], ['cristallo', 1, 0.15], ['lingotto', 1, 0.2]]), time: inv.picconeFerro ? 2 : 3 };
+    },
+  },
   sorgente: { name: 'Acqua', icon: '💧', cls: 'water', infinite: true, water: true },
   // luoghi da esplorare sparsi nel mondo
   rovine: {
@@ -206,7 +224,7 @@ const NODES = {
     gather() { return { items: rollLoot([['ferroGrezzo', 3, 0.7], ['oro', 1, 0.45], ['cristallo', 1, 0.3], ['pietra', 4, 0.6], ['lingotto', 1, 0.15]]), time: 4 }; },
   },
   meraviglia: {
-    name: 'Luogo famoso', icon: '🏆', cls: 'poi landmark', respawn: 86400, explore: true, landmark: true,
+    name: 'Punto di riferimento', icon: '🏆', cls: 'poi landmark', respawn: 86400, explore: true, landmark: true,
     gather() { return { items: rollLoot([['cimelio', 1, 1], ['lingotto', 2, 0.6], ['benda', 2, 0.5], ['oro', 1, 0.3]]), time: 3 }; },
   },
   // solo in mare e nei laghi: si raggiunge nuotando o in barca
@@ -226,6 +244,7 @@ const ANIMALS = {
   mucca: { name: 'Mucca', icon: '🐄', hp: 60, speed: 2.8, dmg: 0, drops: { carne: 5, pelle: 3 }, catchable: 2, respawn: 600 },
   pecora: { name: 'Pecora', icon: '🐑', hp: 30, speed: 3.4, dmg: 0, drops: { carne: 2, lana: 3 }, catchable: 1, shy: true, shyRange: 5, respawn: 480 },
   cane: { name: 'Cane randagio', icon: '🐕', hp: 30, speed: 5, dmg: 0, drops: {}, tame: true, respawn: 1800 },
+  rana: { name: 'Rana', icon: '🐸', hp: 3, speed: 3.4, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, respawn: 240 },
   gallina: { name: 'Gallina', icon: '🐔', hp: 4, speed: 3.2, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, catchable: true, respawn: 300 },
 };
 
@@ -263,6 +282,7 @@ const RECIPES = [
   // cucina
   { id: 'pane', out: { pane: 1 }, in: { grano: 3 }, needs: 'falo' },
   { id: 'patataCotta', out: { patataCotta: 1 }, in: { patata: 1 }, needs: 'falo' },
+  { id: 'zuppaFunghi', out: { zuppaFunghi: 1 }, in: { fungo: 3, acqua: 1 }, needs: 'falo' },
   { id: 'zuppa', out: { zuppa: 1 }, in: { patata: 2, acqua: 1 }, needs: 'falo' },
   { id: 'marmellata', out: { marmellata: 1 }, in: { bacche: 6, mela: 1 }, needs: 'falo' },
   { id: 'carneSecca', out: { carneSecca: 1 }, in: { carne: 2, fibra: 1 }, needs: 'falo' },
@@ -293,7 +313,7 @@ const SPOIL = {
   carneCotta: 2400, pesceCotto: 2400, frittata: 1800, stufato: 2400, zuppa: 2400, pane: 3600, tortaMele: 3000,
 };
 // Rischio di ammalarsi
-const SICK_RISK = { carne: 0.3, pesce: 0.25, marcio: 0.6, latte: 0.08 };
+const SICK_RISK = { fungo: 0.12, carne: 0.3, pesce: 0.25, marcio: 0.6, latte: 0.08 };
 const SICK_TIME = 240;      // secondi
 const SICK_WATER = 0.06;    // bere da una sorgente selvatica
 
@@ -311,6 +331,12 @@ const STRUCTS = {
   letto:   { name: 'Letto', icon: '🛏️', cost: { legno: 8, pelle: 4, fibra: 10 }, desc: 'Dormi meglio che in tenda (+50 salute). Rinasci qui.' },
   armadio: { name: 'Armadio', icon: '🗄️', cost: { legno: 14 }, store: 16, desc: 'Conserva oggetti (16 spazi); il cibo dura il doppio.' },
   pavimento: { name: 'Pavimento', icon: '🟫', cost: { legno: 4 }, floor: true, desc: 'Quadrati di 16 m che si agganciano tra loro. Chiudi i lati con muri e una porta: diventa una casa.' },
+  tavolo:  { name: 'Tavolo', icon: '🍽️', cost: { legno: 8 }, home: true, desc: 'Mangiare vicino al tavolo sazia il 25% in più.' },
+  camino:  { name: 'Camino', icon: '🔥', cost: { pietra: 14, legno: 4 }, home: true, desc: 'Cucina come un falò, non si spegne con la pioggia e a volte raddoppia il piatto.' },
+  dispensa:{ name: 'Dispensa', icon: '🧺', cost: { legno: 10, fibra: 4 }, store: 12, home: true, desc: 'Conserva cibo (12 spazi): qui dura quattro volte di più.' },
+  tappeto: { name: 'Tappeto', icon: '🧶', cost: { lana: 3, fibra: 4 }, home: true, rug: true, desc: 'Morbido sotto i piedi: rende la casa più accogliente.' },
+  finestra:{ name: 'Finestra', icon: '🪟', cost: { legno: 6, fibra: 2 }, hp: 90, wall: true, repair: { legno: 2 }, desc: 'Un muro con la finestra: fa luce e rende la casa più accogliente, ma è meno robusta.' },
+  ponte:   { name: 'Ponte', icon: '🌉', cost: { legno: 6 }, bridge: true, desc: 'Un pezzo di passerella sull\'acqua. Parti dalla riva e aggiungi pezzi fino all\'altra sponda.' },
   porta:   { name: 'Porta', icon: '🚪', cost: { legno: 6, lingotto: 1 }, hp: 160, wall: true, repair: { legno: 2 }, desc: 'Sul bordo del pavimento. Tu passi, gli animali no; toccala per spalancarla o chiuderla.' },
   torcia:  { name: 'Torcia', icon: '🕯️', cost: { legno: 2, fibra: 1 }, desc: 'Un po\' di luce nella notte.' },
   recinto: { name: 'Recinto', icon: '🚧', cost: { legno: 3 }, desc: 'Decorazione per il tuo accampamento.' },
@@ -333,11 +359,11 @@ const ORTO_TIME = 180;      // secondi
 const DAY_LENGTH = 1200;    // secondi reali per un giorno di gioco (20 minuti)
 
 const CITIES = [
-  ['Roma · Villa Borghese', 41.9131, 12.4853], ['Milano · Parco Sempione', 45.4730, 9.1785],
-  ['Napoli · Villa Comunale', 40.8340, 14.2320], ['Torino · Valentino', 45.0540, 7.6850],
-  ['Firenze · Boboli', 43.7625, 11.2480], ['Bologna · Giardini Margherita', 44.4830, 11.3530],
-  ['Venezia · Giardini', 45.4290, 12.3580], ['Palermo · La Favorita', 38.1650, 13.3450],
-  ['Bari · Lungomare', 41.1171, 16.8719], ['Genova · Villetta Di Negro', 44.4120, 8.9380],
+  ['Radura del Tasso · meteo di Roma', 41.9131, 12.4853], ['Valle dei Pini · meteo di Milano', 45.4730, 9.1785],
+  ['Riva dei Gabbiani · meteo di Napoli', 40.8340, 14.2320], ['Bosco del Fiume · meteo di Torino', 45.0540, 7.6850],
+  ['Colle dei Cipressi · meteo di Firenze', 43.7625, 11.2480], ['Prati della Nebbia · meteo di Bologna', 44.4830, 11.3530],
+  ['Terra dei Canali · meteo di Venezia', 45.4290, 12.3580], ['Costa del Sole · meteo di Palermo', 38.1650, 13.3450],
+  ['Scogli del Vento · meteo di Bari', 41.1171, 16.8719], ['Dorsale Verde · meteo di Genova', 44.4120, 8.9380],
 ];
 
 // Missioni: p(c, S) restituisce i progressi, n è l'obiettivo.
@@ -435,9 +461,9 @@ for (const k in EVENTS) STRUCTS['ev_' + k] = { name: EVENTS[k].name, icon: EVENT
 
 // Diario dell'esploratore: cosa si può scoprire, e il premio per ogni sezione completata
 const DIARY = [
-  { id: 'a', name: 'Animali', icon: '🐾', keys: ['coniglio', 'cinghiale', 'cervo', 'gallina', 'mucca', 'pecora', 'cane', 'lupo', 'capobranco', 'orso'], reward: { pelle: 6, lingotto: 2 } },
-  { id: 'n', name: 'Natura', icon: '🌳', keys: ['albero', 'pino', 'roccia', 'ferro', 'cespuglio', 'erba', 'erbe', 'sorgente'], reward: { semeMelo: 2, erbe: 4 } },
-  { id: 'l', name: 'Luoghi', icon: '🗺️', keys: ['fontanella', 'rovine', 'magazzino', 'farmacia', 'rottami', 'grotta', 'relitto', 'meraviglia'], reward: { oro: 2, medicina: 2 } },
+  { id: 'a', name: 'Animali', icon: '🐾', keys: ['coniglio', 'cinghiale', 'cervo', 'gallina', 'rana', 'mucca', 'pecora', 'cane', 'lupo', 'capobranco', 'orso'], reward: { pelle: 6, lingotto: 2 } },
+  { id: 'n', name: 'Natura', icon: '🌳', keys: ['albero', 'pino', 'roccia', 'ferro', 'cespuglio', 'erba', 'erbe', 'sorgente', 'canne', 'fungo'], reward: { semeMelo: 2, erbe: 4 } },
+  { id: 'l', name: 'Luoghi', icon: '🗺️', keys: ['fontanella', 'rovine', 'magazzino', 'farmacia', 'rottami', 'grotta', 'miniera', 'relitto', 'meraviglia'], reward: { oro: 2, medicina: 2 } },
   { id: 'c', name: 'Raccolti', icon: '🧺', keys: ['bacche', 'grano', 'patata', 'melo'], reward: { tortaMele: 2 } },
   { id: 'e', name: 'Eventi', icon: '📍', keys: ['ev_carico', 'ev_viandante', 'ev_meteorite', 'ev_alveare'], reward: { oro: 2, lingotto: 2 } },
   { id: 'f', name: 'Cucina', icon: '🍳', keys: ['carneCotta', 'pesceCotto', 'frittata', 'stufato', 'pane', 'patataCotta', 'zuppa', 'marmellata', 'carneSecca', 'formaggio', 'tortaMele', 'tisana'], reward: { anello: 1 } },
@@ -515,26 +541,44 @@ const PERKS = [
 // quale abilità migliora raccogliendo cosa
 const GATHER_SKILL = {
   albero: 'legno', pino: 'legno', roccia: 'scavo', ferro: 'scavo', rottami: 'scavo',
-  erba: 'raccolta', cespuglio: 'raccolta', erbe: 'raccolta', rovine: 'vita', relitto: 'vita', grotta: 'scavo', meraviglia: 'vita', magazzino: 'vita', farmacia: 'vita',
+  canne: 'raccolta', fungo: 'raccolta', miniera: 'scavo', erba: 'raccolta', cespuglio: 'raccolta', erbe: 'raccolta', rovine: 'vita', relitto: 'vita', grotta: 'scavo', meraviglia: 'vita', magazzino: 'vita', farmacia: 'vita',
 };
 
 // Terreno: effetti sul movimento
 const TERRAINS = {
   acqua:   { name: 'Acqua', icon: '🌊', speed: 0.4 },
   bosco:   { name: 'Bosco', icon: '🌲', speed: 0.85 },
+  fitto:   { name: 'Bosco fitto', icon: '🌲', speed: 0.72 },
+  palude:  { name: 'Palude', icon: '🐸', speed: 0.65 },
   prato:   { name: 'Prato', icon: '🌾', speed: 1 },
   sabbia:  { name: 'Spiaggia', icon: '🏖️', speed: 0.8, thirst: 1.2 },
-  strada:  { name: 'Strada', icon: '🛣️', speed: 1.15 },
+  strada:  { name: 'Sentiero', icon: '🥾', speed: 1.15 },
   citta:   { name: 'Città', icon: '🏘️', speed: 1 },
   roccia:  { name: 'Roccia', icon: '🪨', speed: 0.8 },
   ghiaccio:{ name: 'Ghiacciaio', icon: '🧊', speed: 0.7, cold: true },
   campi:   { name: 'Campi', icon: '🌱', speed: 0.95 },
+  ponte:   { name: 'Ponte', icon: '🌉', speed: 1.1 },
 };
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.16.1';
+const GAME_VERSION = '0.17.0';
 const CHANGELOG = [
+  { v: '0.17.0', t: 'Un mondo da scoprire', items: [
+    'Nuovi territori: bosco fitto e buio (tanto legno e funghi, ma lupi anche di giorno), palude con canne e rane, colline rocciose con miniere di ferro',
+    'Punti di riferimento da scoprire: torri, mulini, querce secolari, cerchi di pietre, statue e fari. Restano sulla mappa e ti aiutano a orientarti',
+    'Bussola sul bordo dello schermo: direzione di casa, del capitolo e del luogo più vicino. Tocca per andarci',
+    'Primo capitolo: ripara il vecchio faro. Quando si accende tiene lontani i lupi e ci puoi viaggiare dalla mappa',
+    'La casa ha il tetto: da fuori si vede chiusa (con il camino che fuma), quando entri il tetto sparisce e la vista si avvicina',
+    'Mobili utili: camino, tavolo, dispensa, tappeto e finestre. Dormire in una casa accogliente ti fa imparare più in fretta il giorno dopo',
+    'Ponti di legno per attraversare fiumi e laghi',
+    'Raccolta più viva: schegge, alberi che cadono, oggetti che volano nello zaino',
+    'Notte più leggibile: avviso prima del buio, occhi dei lupi che brillano, colpi alla porta durante gli assedi',
+    'Il cane avvisa quando arrivano i lupi, trova oggetti e porta 3 spazi in più',
+    'Dove passi spesso si forma un sentiero, su cui cammini più veloce',
+    'Tutorial più corto: 6 passi da giocare, senza finestre da leggere',
+    'Correzioni: in pianura non risulta più tutto ripido (e non rallenti), bordi dei boschi più naturali, ferro più vicino alla partenza, avvisi più piccoli',
+  ] },
   { v: '0.16.1', t: 'Ritocchi al mondo', items: [
     'Tolti gli alberelli di sfondo che non si potevano raccogliere: gli alberi che vedi sono tutti veri',
     'Le costruzioni delle partite iniziate sulla vecchia mappa non finiscono più in acqua: attorno a loro c’è terra, collegata alla riva',
@@ -681,14 +725,22 @@ const TRADES = [
 ];
 const MERCHANT_EVERY = 3;
 
-// Tutorial guidato: si completa facendo le cose
+// Tutorial giocato: poche cose, si completa facendole (hint = pulsante che lampeggia)
 const TUTORIAL = [
-  { t: 'Muoviti: trascina la levetta in basso o tocca la mappa', done: (c, S) => (c.walked || 0) >= 15 },
-  { t: 'Raccogli l\'erba alta 🌿 (tocca il pulsante arancione)', find: 'erba', done: c => (c.gather.fibra || 0) >= 3 },
-  { t: 'Taglia un albero 🌳 per il legno', find: 'albero', done: c => (c.gather.legno || 0) >= 2 },
-  { t: 'Raccogli una pietra 🪨', find: 'roccia', done: c => (c.gather.pietra || 0) >= 1 },
-  { t: 'Apri Crea 🔨 e fai una corda', done: c => (c.craft.corda || 0) >= 1 },
-  { t: 'Crea un\'ascia di pietra 🪓 (servono ancora legno e pietra)', done: (c, S) => own(S, 'ascia') },
-  { t: 'Bevi a una fonte 💧 o a una fontanella ⛲', find: 'acqua', done: c => c.drinks >= 1 },
-  { t: 'Costruisci un falò 🔥 dalla scheda Costruisci, prima di notte', done: c => (c.build.falo || 0) >= 1 },
+  { t: '👋 Trascina la levetta per camminare', done: c => (c.walked || 0) >= 12 },
+  { t: '🌿 Segui la freccia e raccogli l\'erba alta', find: 'erba', done: c => (c.gather.fibra || 0) >= 3 },
+  { t: '🌳 Ora un albero: serve legno', find: 'albero', done: c => (c.gather.legno || 0) >= 4 },
+  { t: '🪨 Due pietre e puoi fare un\'ascia', find: 'roccia', done: c => (c.gather.pietra || 0) >= 2 },
+  { t: S => (S.inv.corda ? '🪓 Ora crea l\'ascia di pietra' : '🔨 Apri Crea: prima la corda, poi l\'ascia'), hint: 'craft', done: (c, S) => own(S, 'ascia') },
+  { t: S => ((S.inv.legno || 0) >= 5 && (S.inv.pietra || 0) >= 3 ? '🔥 Apri Costruisci e accendi un falò' : '🔥 Per il falò servono 5 legno e 3 pietre'), hint: 'build', ready: S => (S.inv.legno || 0) >= 5 && (S.inv.pietra || 0) >= 3, done: c => (c.build.falo || 0) >= 1 },
 ];
+
+// Capitolo: una storia che dura qualche giorno e cambia il mondo
+const CHAPTER = [
+  { t: 'Si dice che sulla riva ci sia un faro spento. Raggiungilo.' },
+  { t: 'Porta i materiali per riparare muri e scala. Puoi consegnarli un po\' alla volta.', need: { pietra: 40, legno: 30 } },
+  { t: 'La lente è sparita: cercala nella grotta segnata sulla mappa.' },
+  { t: 'Rimonta la lente: serve ferro per il supporto.', need: { lingotto: 6 } },
+];
+const CHAPTER_REWARD = { oro: 5, cristallo: 2, stufato: 2 };
+for (const k of ['lm_faro', 'lm_faroAcceso']) STRUCTS[k] = { name: k === 'lm_faro' ? 'Vecchio faro' : 'Faro acceso', icon: '🗼', npc: true, chapter: true, cost: {}, desc: '' };

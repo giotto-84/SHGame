@@ -55,6 +55,8 @@ function cellOf(p) { return [Math.floor(p.lng / CELL), Math.floor(p.lat / CELL)]
 // cosa cresce e chi vive in ogni tipo di terreno del mondo generato
 const BIOME = {
   bosco:   { n: [5, 8], w: { albero: 38, pino: 30, cespuglio: 12, erbe: 8, roccia: 6, erba: 6 }, a: { cinghiale: 4, cervo: 4, coniglio: 2, orso: 0.7 }, pa: 0.32 },
+  fitto:   { n: [8, 11], w: { pino: 48, albero: 26, fungo: 14, erbe: 7, cespuglio: 5 }, a: { cinghiale: 4, orso: 1.6, cervo: 3 }, pa: 0.35 },
+  palude:  { n: [5, 8], w: { canne: 46, erbe: 18, erba: 14, fungo: 10, cespuglio: 6, albero: 6 }, a: { rana: 6, gallina: 1 }, pa: 0.45 },
   prato:   { n: [2, 4], w: { erba: 40, cespuglio: 20, albero: 14, roccia: 12, erbe: 10, pino: 4 }, a: { coniglio: 5, gallina: 2, pecora: 2, cervo: 1, cane: 0.4 }, pa: 0.2 },
   campi:   { n: [2, 4], w: { erba: 45, erbe: 15, cespuglio: 15, albero: 10, roccia: 10 }, a: { mucca: 3, pecora: 3, gallina: 3, coniglio: 2 }, pa: 0.28 },
   sabbia:  { n: [1, 2], w: { roccia: 40, erba: 30, cespuglio: 30 }, a: {}, pa: 0 },
@@ -62,9 +64,45 @@ const BIOME = {
   ghiaccio:{ n: [1, 2], w: { roccia: 50, ferro: 30, pino: 20 }, a: {}, pa: 0 },
   strada:  { n: [0, 1], w: { erba: 50, cespuglio: 50 }, a: {}, pa: 0 },
 };
-// luoghi famosi del mondo inventato
-const WONDERS = ['Quercia millenaria', 'Cascata d\'argento', 'Cerchio di pietre', 'Torre dimenticata', 'Arco naturale', 'Albero delle lanterne',
-  'Statua del gigante', 'Faro antico', 'Ponte dei sette archi', 'Fontana delle fate', 'Tempio nel muschio', 'Mulino del vento eterno'];
+// Punti di riferimento: uno ogni ~800 m, grandi e tutti diversi, per orientarsi senza mappa
+const LM = 6;   // celle per lato
+const LANDMARKS = {
+  faro:    ['Faro antico', 'Faro delle nebbie', 'Lanterna del molo'],
+  torre:   ['Torre dimenticata', 'Torre del corvo', 'Torre spezzata'],
+  quercia: ['Quercia millenaria', 'Albero delle lanterne', 'Gran padre verde'],
+  cerchio: ['Cerchio di pietre', 'Pietre che cantano', 'Corona dei giganti'],
+  mulino:  ['Mulino del vento eterno', 'Mulino abbandonato', 'Mulino della collina'],
+  statua:  ['Statua del gigante', 'Guardiano di pietra', 'Il re dormiente'],
+};
+const lmCache = new Map();
+function landmarkAt(lx, ly) {
+  const key = lx + ',' + ly;
+  if (lmCache.has(key)) return lmCache.get(key);
+  const r = rng(hash(lx, ly, 5551));
+  let out = null;
+  for (let i = 0; i < 10 && !out; i++) {
+    const cx = lx * LM + Math.floor(r() * LM), cy = ly * LM + Math.floor(r() * LM);
+    const p = { lat: (cy + 0.2 + r() * 0.6) * CELL, lng: (cx + 0.2 + r() * 0.6) * CELL };
+    const t = GEN.at(p);
+    if (!BIOME[t] || t === 'strada') continue;
+    const shore = [[45, 0], [-45, 0], [0, 45], [0, -45]].some(([x, y]) => GEN.at(offsetM(p, x, y)) === 'acqua');
+    const kinds = shore ? ['faro'] : t === 'fitto' || t === 'bosco' ? ['quercia', 'torre', 'statua'] : t === 'campi' ? ['mulino'] : t === 'roccia' || t === 'ghiaccio' ? ['torre', 'statua', 'cerchio'] : ['mulino', 'cerchio', 'quercia', 'torre'];
+    const look = kinds[Math.floor(r() * kinds.length)], names = LANDMARKS[look];
+    out = { id: `lm${lx}_${ly}`, cx, cy, look, name: names[Math.floor(r() * names.length)], lat: p.lat, lng: p.lng };
+  }
+  if (lmCache.size > 2000) lmCache.clear();
+  lmCache.set(key, out);
+  return out;
+}
+// tutti i punti di riferimento entro un raggio (in metri)
+function landmarksNear(p, range) {
+  const [cx, cy] = cellOf(p), lx = Math.floor(cx / LM), ly = Math.floor(cy / LM), n = Math.ceil(range / (CELL * M_PER_DEG * LM * cosLat(p.lat))) , out = [];
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const l = landmarkAt(lx + i, ly + j);
+    if (l) { const d = dist(p, l); if (d <= range) out.push({ ...l, d }); }
+  }
+  return out.sort((a, b) => a.d - b.d);
+}
 function genCell(cx, cy) {
   const r = rng(hash(cx, cy, 7741));
   const out = [];
@@ -93,9 +131,9 @@ function genCell(cx, cy) {
     else if (q < 0.044) poi('farmacia');
     else if (q < 0.056 && pt !== 'bosco') poi('rottami');
     else if (q < 0.08 && (pt === 'prato' || pt === 'campi' || pt === 'strada')) poi('fontanella');
-    else if (q < 0.0835) poi('meraviglia', { name: WONDERS[hash(cx, cy, 99) % WONDERS.length] });
   }
-  if ((pt === 'roccia' || pt === 'ghiaccio') && r() < 0.12) out.push({ id: `c${cx}_${cy}_g`, kind: 'node', type: 'grotta', lat: pp.lat, lng: pp.lng });
+  if (pt === 'roccia' && r() < 0.22) out.push({ id: `c${cx}_${cy}_m`, kind: 'node', type: 'miniera', lat: pp.lat, lng: pp.lng });
+  else if ((pt === 'roccia' || pt === 'ghiaccio') && r() < 0.2) out.push({ id: `c${cx}_${cy}_g`, kind: 'node', type: 'grotta', lat: pp.lat, lng: pp.lng });
   // sorgenti sulle rive: un punto di terra con l'acqua a pochi passi
   for (let k = 0; k < 4; k++) {
     const p = rp(0.05);
@@ -106,6 +144,8 @@ function genCell(cx, cy) {
       break;
     }
   }
+  const lm = landmarkAt(Math.floor(cx / LM), Math.floor(cy / LM));
+  if (lm && lm.cx === cx && lm.cy === cy) out.push({ id: lm.id, kind: 'node', type: 'meraviglia', look: lm.look, name: lm.name, lat: lm.lat, lng: lm.lng });
   return out;
 }
 

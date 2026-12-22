@@ -1,4 +1,4 @@
-# SHGame — sopravvivenza in un mondo pixel (beta 0.16.1)
+# SHGame — sopravvivenza in un mondo pixel (beta 0.17.0)
 
 Novità e piano verso la 1.0: vedi [CHANGELOG.md](CHANGELOG.md).
 
@@ -7,7 +7,7 @@ Funziona dal browser del telefono e si può installare sulla schermata Home.
 
 ## Novità
 - Zaino a spazi, casse, 30+ missioni, suoni e vibrazione
-- Mondo generato con stagioni, luoghi da esplorare (rovine, capanni, grotte, sorgenti, meraviglie) e meteo reale
+- Mondo generato con stagioni, luoghi da esplorare (rovine, grotte, miniere, sorgenti, punti di riferimento), un capitolo da completare e meteo reale
 - Cervi, orsi, galline, pesca, pollaio, attrezzi che si consumano
 - Muri, trappole e assedi ogni 7 notti
 - Grafica in pixel art uguale su tutti i telefoni, case con pavimento, pareti e porta
