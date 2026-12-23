@@ -1,6 +1,6 @@
 // Service worker: mette in cache il gioco per avvii veloci e offline.
 // Il mondo è generato dal gioco stesso: non ci sono mappe da scaricare.
-const CACHE = 'shg-v21';
+const CACHE = 'shg-v22';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/config.js', 'js/data.js', 'js/online.js', 'js/audio.js', 'js/art.js', 'js/world.js',
   'js/pixel.js', 'js/gen.js', 'js/terrain.js', 'js/game.js',

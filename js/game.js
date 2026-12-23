@@ -23,6 +23,7 @@
   let fireT = 0, boltT = 10, fish = null, wasNight = null;
   let season = 'primavera', petE = null, merchantE = null, footAcc = 0, rippleT = 0, scoreT = 20, wmap = null, wmLayer = null, wmBase = null;
   const feet = [];
+  let swimM = 0, wakeM = 0;
   let atHome = false, homeT = 0, terr = null, rel = null, terrT = 0, swimming = false, sailing = false, drownT = 0, walkAcc = 0, playerKey = '';
   const keys = new Set();
   const joy = { id: null, x: 0, y: 0 };
@@ -78,6 +79,9 @@
     s.pins = s.pins || [];
     s.found = (s.found || []).filter(f => f.t !== 'meraviglia' || String(f.id).startsWith('lm'));   // i vecchi luoghi famosi non esistono più
     s.trail = s.trail || {};
+    s.isl = s.isl || {};       // isole visitate
+    s.spot = s.spot || {};     // isole e luoghi visti con il cannocchiale
+    s.up = s.up ? 1 : 0;       // piano della casa in cui ti trovi
     s.rec = s.rec || {};
     if (s.tut === undefined) s.tut = 99;   // le partite già iniziate saltano il tutorial
     s.xp = s.xp || {};
@@ -98,7 +102,7 @@
         s.inv[k]--; if (s.inv[k] <= 0) delete s.inv[k];
       }
     }
-    for (const k of ['planted', 'caves', 'landmarks', 'dyed', 'houses']) s.c[k] = s.c[k] || 0;
+    for (const k of ['planted', 'caves', 'landmarks', 'dyed', 'houses', 'isles']) s.c[k] = s.c[k] || 0;
     // pavimenti delle versioni precedenti: si agganciano alla griglia
     for (const st of s.structs) {
       if (st.type !== 'pavimento' || st.g) continue;
@@ -422,7 +426,7 @@
     if (e && e.marker) { show(e, false); show(e, true); }
   }
   // disegni grandi, che si vedono da lontano
-  const BIG = { lm_torre: 112, lm_quercia: 128, lm_faro: 128, lm_faroAcceso: 128, lm_cerchio: 104, lm_mulino: 122, lm_statua: 108, miniera: 80 };
+  const BIG = { lm_torre: 112, lm_quercia: 128, lm_faro: 128, lm_faroAcceso: 128, lm_cerchio: 104, lm_mulino: 122, lm_statua: 108, miniera: 80, palma: 76 };
   function makeMarker(e) {
     if (e.kind === 'struct' && e.ref && (e.ref.g || e.ref.e || e.ref.b)) {
       const m = gridShape(e.type, e.ref.g || e.ref.b, e.ref.e, { open: e.ref.open });
@@ -431,10 +435,10 @@
     }
     const d = defOf(e);
     const look = e.look ? 'lm_' + e.look : e.type, big = BIG[look];
-    const px = pixelOn() && PIX.sprite(look, season);
+    const px = pixelOn() && PIX.sprite(look === 'scala' && S.up ? 'scalaGiu' : look, season);
     const pic = px || art(e.type);
-    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}${px ? ' px' : ''}${big ? ' big' : ''}${isGone(e) ? ' spent' : ''}`;
-    const size = big || (px ? (e.type === 'pino' || e.type === 'albero' ? 72 : e.type === 'rana' || e.type === 'fungo' ? 36 : e.type === 'canne' ? 62 : d.home ? 48 : e.kind === 'struct' ? 58 : 50)
+    const cls = `${e.remote ? 'remote ' : ''}ent k-${e.kind} t-${e.type}${d.cls ? ' ' + d.cls : ''}${e.ref && e.ref.out ? ' out' : ''}${d.wall ? ' wall' : ''}${pic ? ' has-art' : ''}${px ? ' px' : ''}${big ? ' big' : ''}${isGone(e) ? ' spent' : ''}${S.up && sameFloor(e) ? ' upent' : ''}`;
+    const size = big || (px ? (e.type === 'pino' || e.type === 'albero' ? 72 : e.type === 'scala' ? 58 : e.type === 'rana' || e.type === 'fungo' || e.type === 'granchio' ? 36 : e.type === 'canne' ? 62 : d.home ? 48 : e.kind === 'struct' ? 58 : 50)
       : d.landmark ? 66 : e.type === 'orso' || e.type === 'capobranco' || e.type === 'albero' || e.type === 'pino' ? 56 : e.kind === 'struct' ? 50 : 46);
     const crop = e.type === 'orto' && e.ref.crop ? `<em class="crop">${CROPS[e.ref.crop].icon}</em>` : '';
     const m = L.marker([e.lat, e.lng], {
@@ -528,7 +532,7 @@
       if (e.kind === 'node') e.hide = !!houseAt(e);
       // i luoghi già esplorati restano al loro posto, un po' spenti
       const stays = e.kind === 'node' && NODES[e.type].explore && !e.hide && !e.sunk, gone = isGone(e);
-      show(e, (!gone || stays) && dist(e, S.pos) < VIEW_RANGE);
+      show(e, (!gone || stays) && dist(e, S.pos) < VIEW_RANGE && !(e.kind === 'struct' && offFloor(e)));
       if (stays && e.marker && e.marker.getElement()) e.marker.getElement().classList.toggle('spent', gone);
     }
   }
@@ -537,6 +541,7 @@
   function onEntityTap(e) {
     if (isGone(e)) return NODES[e.type] && NODES[e.type].explore ? toast(`${entName(e)}: l'hai già esplorato, torna più avanti`) : undefined;
     if (e.remote) return toast(`${STRUCTS[e.type].name} di ${e.nick}`);
+    if (S.up && !sameFloor(e)) return toast('Sei al piano di sopra: scendi dalla scala 🪜', 'warn');
     if (S.gps && dist(e, S.pos) > GPS_RANGE) {
       toast(`Avvicinati: ${entName(e)} è a ${Math.round(dist(e, S.pos))} m`);
       return;
@@ -716,7 +721,7 @@
       target = null;
     }
   }
-  const GATHER_SFX = { canne: 'grass', fungo: 'grass', miniera: 'metal', grotta: 'stone', albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush',
+  const GATHER_SFX = { palma: 'chop', nido: 'grass', cristalli: 'metal', forziere: 'stone', canne: 'grass', fungo: 'grass', miniera: 'metal', grotta: 'stone', albero: 'chop', pino: 'chop', roccia: 'stone', ferro: 'metal', erba: 'grass', cespuglio: 'bush',
     rottami: 'metal', rovine: 'stone', magazzino: 'bush', farmacia: 'bush' };
   function startGather(e, dur, done, tool) {
     gather = { ent: e, t: 0, dur, done, sfx: GATHER_SFX[e.type], beat: -1, tool };
@@ -809,6 +814,8 @@
       case 'orto': return ortoAction(s);
       case 'letto': return sleep(s);
       case 'tavolo': return openSheet('inv');
+      case 'scala': return useStairs(s);
+      case 'cannocchiale': return lookFar(s);
       case 'falo': case 'banco': case 'fornace': case 'camino':
         return openSheet('craft');
       case 'mercante':
@@ -953,7 +960,7 @@
     save();
   }
   // quanto è accogliente la casa: conta i tipi diversi di mobili
-  const COZY = ['letto', 'camino', 'tavolo', 'dispensa', 'tappeto', 'finestra', 'armadio'];
+  const COZY = ['letto', 'camino', 'tavolo', 'dispensa', 'tappeto', 'finestra', 'armadio', 'scala'];
   function comfort(h) {
     if (!h || !h.ok) return 0;
     return COZY.filter(k => S.structs.some(s => s.type === k && (s.e ? h.walls.includes(s) : houseAt(s) === h))).length;
@@ -1088,6 +1095,60 @@
     for (const t of B.values()) { if (dist(t, p) > CELL) continue; const c = cellOfP(p, t.b.z); if (c.x === t.b.x && c.y === t.b.y) return true; }
     return false;
   }
+  // ---- piano di sopra ----
+  const stairsOf = h => h && S.structs.find(s => s.type === 'scala' && houseAt(s) === h);
+  // la struttura è sul piano in cui ti trovi? (la scala si usa da tutti e due)
+  const sameFloor = e => !!(e.ref && !e.ref.npc && (e.type === 'scala' ? houseAt(e) === houseAt(S.pos) : !!e.ref.u === !!S.up && (!S.up || houseAt(e) === houseAt(S.pos))));
+  // da nascondere: mobili dell'altro piano
+  function offFloor(e) {
+    const r = e.ref;
+    if (!r || r.g || r.e || r.b || r.npc || e.type === 'scala') return false;
+    if (!S.up) return !!r.u;
+    return r.u ? houseAt(e) !== houseAt(S.pos) : !!houseAt(e) && houseAt(e) === houseAt(S.pos);
+  }
+  let floorShown = 0;
+  function setFloor(up, msg) {
+    S.up = up ? 1 : 0;
+    floorShown = S.up;
+    target = null; moveTo = null; setDest(null); cancelGather();
+    if (placing) cancelPlace();
+    document.body.classList.toggle('upstairs', !!S.up);
+    for (const e of ents.values()) if (e.marker && e.kind === 'struct' && !(e.ref && (e.ref.g || e.ref.e || e.ref.b))) show(e, false);
+    updateVisibility(); buildRedraw(); roofTick();
+    if (msg) toast(msg[0], msg[1] || '');
+  }
+  function useStairs(s) {
+    const h = houseAt(s);
+    if (!h || !h.ok) return toast('La casa non è completa: chiudi i lati con muri e una porta', 'warn');
+    const first = !S.up && !S.c.upstairs;
+    S.pos = offsetM(s, 0, -2.2);
+    if (houseAt(S.pos) !== h) S.pos = { lat: s.lat, lng: s.lng };
+    if (!S.up) S.c.upstairs = 1;
+    SFX.play('build', 0.5); HAPTIC.buzz([12, 50, 12]);
+    fadeScreen();
+    setFloor(!S.up, first ? ['🪜 Piano di sopra: apri Costruisci e arredalo come vuoi. Qui i lupi non arrivano finché la casa regge', 'quest'] : null);
+  }
+  // se la casa cede, o ti sposti altrove, torni al piano terra
+  function floorTick() {
+    if (S.up) {
+      const h = houseAt(S.pos);
+      if (!h || !h.ok || !stairsOf(h)) setFloor(0, h ? ['💥 La casa è aperta: sei sceso al piano terra!', 'warn'] : null);
+    }
+    if (floorShown !== S.up) setFloor(S.up);
+  }
+  // cannocchiale: una volta al giorno rivela un'isola e un punto di riferimento
+  function lookFar(s) {
+    if (s.day === S.day) return toast('🔭 Hai già guardato oggi: riprova domani');
+    if (isNight()) return toast('🔭 Di notte non si vede nulla: riprova di giorno', 'warn');
+    const isl = GEN.islandsNear(S.pos, 3000).find(l => !S.isl[l.id] && !S.spot[l.id]);
+    const lm = landmarksNear(S.pos, 3000).find(l => !S.spot[l.id] && !S.found.some(f => f.id === l.id));
+    if (!isl && !lm) return toast('🔭 Conosci già tutto quello che si vede da qui');
+    s.day = S.day;
+    const line = l => { S.spot[l.id] = 1; const v = vecM(S.pos, l); return `<b>${esc(l.name)}</b><br>${Math.round(l.d / 10) * 10} m verso ${COMPASS[(Math.round(Math.atan2(v.y, v.x) / (Math.PI / 4)) + 8) % 8]}`; };
+    addXp('vita', 10); SFX.play('quest');
+    modal(`<div class="chart">${PIX.sprite('cannocchiale')}</div><h2>All'orizzonte…</h2>${isl ? `<p>🏝️ ${line(isl)}</p>` : ''}${lm ? `<p>🏆 ${line(lm)}</p>` : ''}<p class="note">Li trovi segnati sulla mappa 🗺️</p>`, [['Bene', null, 'primary']]);
+    save();
+  }
   const homeOk = p => { const h = houseAt(p); return !!(h && h.ok); };
   // dove si aggancia un pavimento o un muro
   function snapFor(type, p) {
@@ -1138,6 +1199,7 @@
       drawRoofs();
     }, 60);
   };
+  const PLANK_UP = ['#a8734a', '#9c6942', '#b47e54'];
   const PLANK = ['#d4a970', '#c89c64', '#ddb47c'], SEAM = '#8a6038';
   const WALLC = {
     muro: { face: '#6d4527', hi: '#8f5f36', line: '#3f2614', cap: '#a8743f', capD: '#7f5530', end: '#c99a62' },
@@ -1181,8 +1243,10 @@
       if (!near(-2, 0) && !across) px(x0, y0, B, y1 - y0, rail);
       if (!near(2, 0) && !across) px(x1 - B, y0, B, y1 - y0, rail);
     }
-    // pavimenti: tavole di legno chiaro sfalsate
+    // pavimenti: tavole di legno chiaro sfalsate (più scure al piano di sopra)
+    const upH = S.up ? houseAt(S.pos) : null;
     for (const f of G.floors.values()) {
+      const isUp = upH && upH.z === f.g.z && upH.cells.has(f.g.x + ':' + f.g.y), PK = isUp ? PLANK_UP : PLANK;
       const a = P(fromG(f.g.x - 1, f.g.y + 1, f.g.z)), b = P(fromG(f.g.x + 1, f.g.y - 1, f.g.z));
       if (b.x < -8 || a.x > 264 || b.y < -8 || a.y > 264) continue;
       const x0 = sn(a.x), y0 = sn(a.y), x1 = sn(b.x), y1 = sn(b.y);
@@ -1190,7 +1254,7 @@
         const plankRow = Math.floor(row / 2), off = (plankRow % 2) * 5;
         for (let x = x0, col = 0; x < x1; x += B, col++) {
           const seamV = (col + off) % 10 === 0, seamH = row % 2 === 1;
-          px(x, y, B, B, seamV ? SEAM : seamH ? '#b8895a' : PLANK[(plankRow + Math.floor((col + off) / 10)) % 3]);
+          px(x, y, B, B, seamV ? (isUp ? '#5c3820' : SEAM) : seamH ? (isUp ? '#8a5a38' : '#b8895a') : PK[(plankRow + Math.floor((col + off) / 10)) % 3]);
         }
       }
     }
@@ -1214,7 +1278,9 @@
       }
     };
     const walls = [...G.edges.values()].sort((u, v) => v.e.y - u.e.y || (u.e.x % 2) - (v.e.x % 2));
-    for (const w of walls) {
+    for (const w0 of walls) {
+      // di sopra al posto della porta c'è una finestra
+      const w = upH && w0.type === 'porta' && upH.walls.includes(w0) ? { type: 'finestra', e: w0.e, hp: w0.hp, max: wallMax(w0) } : w0;
       const [e1, e2] = edgeEnds(w.e).map(P);
       let c = WALLC[w.type] || WALLC.muro; const hpR = w.hp / wallMax(w);
       const vertical = w.e.x % 2 !== 0;
@@ -1280,7 +1346,8 @@
       const cells = [...h.cells].map(k => k.split(':').map(Number));
       const fire = S.structs.find(s => s.type === 'camino' && houseAt(s) === h);
       const key = h.z + '|' + [...h.cells].sort().join(',');
-      const sig = [z, season, fire ? fire.id : 0].join('/');
+      const two = !!stairsOf(h);
+      const sig = [z, season, fire ? fire.id : 0, two ? 2 : 1, two && isNight() ? 1 : 0].join('/');
       seen.add(key);
       const old = roofs.get(key);
       if (old && old.sig === sig) { old.h = h; continue; }
@@ -1289,7 +1356,7 @@
       const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
       const nw = P(Math.min(...xs) - 1, Math.max(...ys) + 1), se = P(Math.max(...xs) + 1, Math.min(...ys) - 1);
       const B = 4, cp = P(2, 0).x - P(0, 0).x, sn = v => Math.round(v / B) * B;
-      const H = Math.max(3 * B, sn(cp * 0.55)), pad = 3 * B, top = H + 6 * B;
+      const H = Math.max(3 * B, sn(cp * 0.55)), pad = 3 * B, lift = two ? H + B : 0, top = H + lift + 6 * B;
       const cv = document.createElement('canvas');
       cv.width = sn(se.x - nw.x) + pad * 2; cv.height = sn(se.y - nw.y) + top + B;
       const g = cv.getContext('2d');
@@ -1300,7 +1367,7 @@
         let yb = y; while (has(x, yb - 2)) yb -= 2;
         const a = P(x - 1, y + 1), b = P(x + 1, yb - 1);
         const x0 = sn(a.x - nw.x) + pad - (has(x - 2, y) ? 0 : 2 * B), x1 = sn(b.x - nw.x) + pad + (has(x + 2, y) ? 0 : 2 * B);
-        const y0 = sn(a.y - nw.y) + top - H - 2 * B, y1 = sn(b.y - nw.y) + top - H + 2 * B, mid = sn((y0 + y1) / 2 - B);
+        const y0 = sn(a.y - nw.y) + top - H - lift - 2 * B, y1 = sn(b.y - nw.y) + top - H - lift + 2 * B, mid = sn((y0 + y1) / 2 - B);
         for (let yy = y0, r = 0; yy < y1; yy += B, r++) for (let xx = x0; xx < x1; xx += B) {
           const row = Math.floor(r / 2), i = Math.floor((xx + (row % 2) * 2 * B) / B), north = yy < mid;
           let c = r % 2 ? (north ? ROOFC.dk : ROOFC.b) : north ? ROOFC.b : i % 4 === 0 ? ROOFC.b : hash(row, Math.floor(i / 4)) % 5 === 0 ? ROOFC.hi : ROOFC.a;
@@ -1308,6 +1375,17 @@
           px(xx, yy, B, B, c);
         }
         px(x0, mid, x1 - x0, B, snow ? '#ffffff' : ROOFC.ridge);
+        if (two) {
+          // facciata del piano di sopra, con la sua finestra
+          const fx0 = sn(a.x - nw.x) + pad, fx1 = sn(b.x - nw.x) + pad, fy1 = y1 + lift, ew = grid().edges.get(gk(h.z, x, yb - 1));
+          const c = ew && ew.type === 'muroPietra' ? WALLC.muroPietra : WALLC.muro;
+          px(fx0, y1, fx1 - fx0, lift, c.face);
+          for (let yy = y1; yy < fy1; yy += 2 * B) { px(fx0, yy, fx1 - fx0, B / 2, c.hi); px(fx0, yy + 2 * B - 1, fx1 - fx0, 1, c.line); }
+          px(fx0, y1, fx1 - fx0, B, 'rgba(0,0,0,.35)');
+          px(fx0 - B / 2, fy1 - B, fx1 - fx0 + B, B, c.cap); px(fx0 - B / 2, fy1 - 1, fx1 - fx0 + B, 1, c.line);
+          const ww = Math.max(2 * B, sn((fx1 - fx0) * 0.36)), wx = sn((fx0 + fx1) / 2 - ww / 2), wy = y1 + 2 * B, wh = Math.max(B, lift - 4 * B);
+          px(wx - B / 2, wy - B / 2, ww + B, wh + B, c.end); px(wx, wy, ww, wh, isNight() ? '#ffd98a' : '#8cc4e0'); px(wx + ww / 2 - 1, wy, 2, wh, c.end);
+        }
         px(x0, y1 - B, x1 - x0, B, '#5a2a18');
         px(x0, y0, x1 - x0, 1, '#2a1a12'); px(x0, y1 - 1, x1 - x0, 1, '#2a1a12');
         if (!has(x - 2, y)) px(x0, y0, 1, y1 - y0, '#2a1a12');
@@ -1315,7 +1393,7 @@
       }
       let smoke = '';
       if (fire) {
-        const q = map.project([fire.lat, fire.lng], z), cx = sn(q.x - nw.x) + pad, cy = Math.max(2 * B, sn(q.y - nw.y) + top - H - 7 * B);
+        const q = map.project([fire.lat, fire.lng], z), cx = sn(q.x - nw.x) + pad, cy = Math.max(2 * B, sn(q.y - nw.y) + top - H - lift - 7 * B);
         px(cx - 2 * B, cy, 4 * B, 6 * B, '#7f7c74'); px(cx, cy, 2 * B, 6 * B, '#9c9990'); px(cx - 2 * B, cy, 4 * B, B, '#4c4a45');
         smoke = `<i class="smoke" style="left:${cx}px;top:${cy}px"><b></b><b></b><b></b></i>`;
       }
@@ -1337,7 +1415,7 @@
     }
   }
   // ---- sentieri che si formano camminando ----
-  const TRAIL_MIN = 3, TRAIL_M = 5, TRAIL_ON = ['prato', 'bosco', 'fitto', 'campi', 'palude'];
+  const TRAIL_MIN = 3, TRAIL_M = 5, TRAIL_ON = ['isola', 'prato', 'bosco', 'fitto', 'campi', 'palude'];
   const trailZ = lat => Math.round(lat * 100) / 100;
   const trailKey = p => Math.floor(p.lng * KM * cosZ(trailZ(p.lat)) / TRAIL_M) + ':' + Math.floor(p.lat * KM / TRAIL_M);
   const trailLL = (x, y) => { const lat = (y + 0.5) * TRAIL_M / KM; return { lat, lng: (x + 0.5) * TRAIL_M / (KM * cosZ(trailZ(lat))) }; };
@@ -1394,6 +1472,14 @@
     return null;
   }
   function wallBlock(a, b) {
+    if (S.up) {
+      // di sopra si cammina solo sul pavimento, senza sporgersi
+      const h = houseAt(a), m = 1.6;
+      const ok = q => [[m, 0], [-m, 0], [0, m * 2.4], [0, -m]].every(([x, y]) => houseAt(offsetM(q, x, y)) === h);
+      if (!h || ok(b) || !ok(a)) return h && houseAt(b) !== h ? a : b;
+      const bx = { lat: a.lat, lng: b.lng }, by = { lat: b.lat, lng: a.lng };
+      return ok(bx) ? bx : ok(by) ? by : a;
+    }
     if (!S.structs.length || !grid().edges.size) return b;
     if (!crossesWall(a, b, false)) {
       const door = crossesWall(a, b, true);
@@ -1439,6 +1525,7 @@
     const d = STRUCTS[type], small = x => x.wall || x.trap || x.store || x === STRUCTS.letto || x === STRUCTS.torcia;
     return S.structs.some(s => {
       const o = STRUCTS[s.type];
+      if (!s.g && !s.e && !s.b && s.type !== 'scala' && type !== 'scala' && !!s.u !== !!S.up) return false;   // sull'altro piano
       if (!!o.floor !== !!d.floor) return false;   // sul pavimento si può costruire
       return dist(s, q) < (d.floor || (small(d) && small(o)) ? 2.6 : 4.5);
     });
@@ -1487,6 +1574,7 @@
     }
     return best;
   }
+  const UPSTAIRS_OK = t => { const d = STRUCTS[t]; return (d.home && t !== 'scala' && t !== 'camino') || !!d.store || t === 'letto' || t === 'torcia' || t === 'banco'; };
   function placeProblem() {
     if (!placing) return null;
     const sn = placing.snap || (placing.snap = snapFor(placing.type, placing.p));
@@ -1502,6 +1590,16 @@
       return canPay(costOf(STRUCTS[placing.type])) ? null : 'Materiali insufficienti';
     }
     if (TERRAIN.isWater(q)) return 'Non si costruisce in acqua';
+    const def = STRUCTS[placing.type], hq = houseAt(q);
+    if (S.up) {
+      if (!UPSTAIRS_OK(placing.type)) return 'Questo si costruisce al piano terra';
+      if (!hq || hq !== houseAt(S.pos)) return 'Va messo sul pavimento di casa';
+    } else if (def.upOnly) return 'Va messo al piano di sopra: sali dalla scala 🪜';
+    if (placing.type === 'scala') {
+      if (!hq || !hq.ok) return 'La scala va in una casa chiusa: muri e porta su tutti i lati';
+      if (hq.size < 2) return 'Serve una casa di almeno 2 quadrati';
+      if (stairsOf(hq)) return 'Questa casa ha già una scala';
+    }
     if (STRUCTS[placing.type].home && !houseAt(q)) return 'Va messo sul pavimento di casa';
     if (sn.g) { if (grid().floors.has(gk(sn.g.z, sn.g.x, sn.g.y))) return 'Qui c\'è già un pavimento'; }
     else if (!sn.e && placeBlocked(placing.type, q)) return 'Troppo vicino a un\'altra struttura';
@@ -1528,7 +1626,7 @@
     cancelPlace();
     closeSheet();
     target = null; moveTo = null; setDest(null); cancelGather();
-    const p = (d.wall && nearestGap(S.pos, PLACE_RANGE - 5)) || (d.bridge && nearestBridgeSpot()) || (d.home && indoorSpot(type)) || suggestSpot(type);
+    const p = (d.wall && nearestGap(S.pos, PLACE_RANGE - 5)) || (d.bridge && nearestBridgeSpot()) || ((d.home || S.up) && indoorSpot(type)) || suggestSpot(type);
     const ghost = L.marker([p.lat, p.lng], {
       icon: L.divIcon({ className: `ghost ent k-struct t-${type}${d.wall ? ' wall' : ''} has-art`, html: `<span>${art(type) || d.icon}</span>`, iconSize: [50, 50], iconAnchor: [25, 40] }),
       draggable: true, keyboard: false, zIndexOffset: 1000,
@@ -1608,6 +1706,7 @@
     if (sn.g) s.g = { ...sn.g };
     if (sn.e) s.e = { ...sn.e };
     if (sn.b) s.b = { ...sn.b };
+    if (S.up) s.u = 1;
     gridDirty();
     if (d.store) s.items = {};
     if (type === 'orto') s.crop = null;
@@ -1631,6 +1730,7 @@
     if (i < 0) return;
     const s = S.structs[i];
     if (s.items && Object.keys(s.items).length) return toast('Svuota la cassa prima di smontarla', 'warn');
+    if ((s.type === 'scala' || s.g) && S.structs.some(t => t.u && houseAt(t) === houseAt(s))) return toast('Prima smonta i mobili del piano di sopra', 'warn');
     S.structs.splice(i, 1); gridDirty();
     if (ONLINE.user) ONLINE.unshareStruct(s).catch(() => {});
     const e = ents.get('s' + id);
@@ -1746,7 +1846,13 @@
     const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 50;
     const p = offsetM(S.pos, Math.cos(a) * r, Math.sin(a) * r);
     if (!siege && nearLight(p)) return;
-    if (TERRAIN.isWater(p)) return;
+    if (TERRAIN.isWater(p) || GEN.islandAt(S.pos)) {
+      // su un'isola di notte si sta tranquilli; solo gli assedi arrivano, a nuoto, sulla spiaggia
+      const isl = siege && GEN.islandAt(S.pos);
+      if (!isl) return;
+      let rr = isl.rad; while (rr > 6 && TERRAIN.isWater(offsetM(isl, Math.cos(a) * rr, Math.sin(a) * rr))) rr -= 2;
+      Object.assign(p, offsetM(isl, Math.cos(a) * rr, Math.sin(a) * rr));
+    }
     let type = 'lupo';
     if (siege && !S.siege.alpha && Math.random() < 0.35) { type = 'capobranco'; S.siege.alpha = true; }
     const w = initEnt({ id: 'w' + (wolfN++), kind: 'animal', type, lat: p.lat, lng: p.lng, wolf: true, fearless: !!siege });
@@ -1816,7 +1922,7 @@
         } else if (dp > 1.6) {
           const v = vecM(e, S.pos);
           dir = { x: v.x / dp, y: v.y / dp };
-        } else if (e.cd <= 0 && d.dmg) {
+        } else if (e.cd <= 0 && d.dmg && !S.up) {
           e.cd = 1.1;
           hurtPlayer(d.dmg);
           $('#hurt').classList.remove('on'); void $('#hurt').offsetWidth; $('#hurt').classList.add('on');
@@ -1874,6 +1980,14 @@
         else toast('🏊 Stai nuotando: ti stanchi in fretta! Costruisci una zattera', 'warn');
         SFX.play('splash');
       }
+      if (!sw) swimM = 0;
+      const isl = !sw && (terr === 'isola' || terr === 'sabbia') && GEN.islandAt(S.pos);
+      if (isl && !S.isl[isl.id]) {
+        S.isl[isl.id] = 1; S.c.isles++;
+        addXp('vita', 30); SFX.play('quest'); HAPTIC.buzz([30, 40, 60]);
+        toast(`🏝️ Hai scoperto: ${isl.name}! Da qualche parte c'è un forziere`, 'quest');
+        save();
+      }
       swimming = sw;
       sailing = sw && (owns('zattera') || owns('barca'));
     }
@@ -1882,7 +1996,7 @@
     const fx = weatherEffects();
     const sickMul = S.sick > 0 ? 1.4 : 1;
     homeT -= dt;
-    if (homeT <= 0) { homeT = 0.3; atHome = homeOk(S.pos); homeView(); roofTick(); }
+    if (homeT <= 0) { homeT = 0.3; atHome = homeOk(S.pos); floorTick(); homeView(); roofTick(); }
     S.food -= dt / 5 * fx.food * (P('resistente') ? 0.85 : 1) * (season === 'inverno' ? 1.1 : 1) * sickMul;
     S.water -= dt / 3.5 * fx.water * (P('cammello') ? 0.85 : 1) * (terr === 'sabbia' ? 1.2 : 1) * (season === 'estate' ? 1.15 : 1) * sickMul;
     if (S.sick > 0) {
@@ -1926,17 +2040,28 @@
       const grade = rel ? rel.slope.x * dir.x + rel.slope.y * dir.y : 0;
       const climb = Object.values(S.eq).some(k => k && ITEMS[k].climb);
       const slopeMul = grade > 0 ? Math.max(climb ? 0.75 : 0.45, 1 - grade * (climb ? 1.1 : 2.5)) : Math.min(1.15, 1 - grade);
-      const ground = swimming ? (sailing ? (owns('barca') ? 2 : 1.3) : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed * (onTrail ? 1.12 : 1);
+      const deep = swimming && !sailing && swimM > 30;   // acqua alta: senza zattera la corrente ti ferma
+      const ground = swimming ? (sailing ? (owns('barca') ? 2 : 1.3) : deep ? 0.25 : 0.45) : (TERRAINS[terr] || TERRAINS.prato).speed * (onTrail ? 1.12 : 1);
       const sp = SPEED * dir.l * (S.energy < 10 ? 0.55 : 1) * Math.max(0.6, 1 + gear('speed')) *
         (P('maratoneta') ? 1.1 : 1) * ground * (swimming ? 1 : slopeMul);
       const step = sp * dt;
       const np = wallBlock(S.pos, offsetM(S.pos, dir.x * step, dir.y * step));
+      // di sopra non si può uscire: se sei fermo contro il bordo, smetti di camminare
+      if (S.up && moveTo && dist(np, S.pos) < step * 0.2) { moveTo = null; setDest(null); }
       S.pos = np;
       facing = Math.atan2(dir.y, dir.x);
       let drain = 0.3 * fx.energy * (P('maratoneta') ? 0.7 : 1) * (1 + Math.max(0, grade) * 6);
-      if (swimming && !sailing) drain = 2.2;
+      if (swimming && !sailing) {
+        drain = deep ? 6 : 2.2;
+        const was = swimM;
+        if (GEN.deep(S.pos)) swimM += step;
+        if (was <= 30 && swimM > 30) toast('🌊 Acqua alta! A nuoto non ce la fai: torna a riva e costruisci una zattera 🛶', 'warn');
+      }
       S.energy = Math.max(0, S.energy - dt * drain);
-      if (sailing) S.c.sailed += step;
+      if (sailing) {
+        S.c.sailed += step; wakeM += step;
+        if (wakeM > 5) { wakeM = 0; fxMarker('wake', '<i></i><i></i>', 1300, offsetM(S.pos, -dir.x * 2.5, -dir.y * 2.5)); if (Math.random() < 0.25) SFX.play('splash', 0.12); }
+      }
       else if (!swimming) {
         S.c.walked += step;
         trailStep();
@@ -2256,6 +2381,7 @@
   }
   // l'evento del giorno: compare a 120-260 m, resta mezza giornata
   let evE = null;
+  const canSail = () => owns('zattera') || owns('barca');
   function evNew() {
     const r = rng(hash(S.day, 991, Math.round(S.pos.lat * 100), Math.round(S.pos.lng * 100)));
     const kinds = Object.keys(EVENTS).filter(k => !EVENTS[k].tool || owns(EVENTS[k].tool));
@@ -2263,7 +2389,7 @@
     for (let i = 0; i < 12; i++) {
       const a = r() * Math.PI * 2, d = 120 + r() * 140;
       const p = offsetM(S.pos, Math.cos(a) * d, Math.sin(a) * d);
-      if (TERRAIN.isWater(p) && i < 11) continue;
+      if ((TERRAIN.isWater(p) || (GEN.islandAt(p) && !canSail())) && i < 11) continue;
       const t0 = EVENTS[kind].night ? Math.max(S.time, 14 / 24) : S.time;   // il meteorite cade la sera
       S.ev = { kind, lat: p.lat, lng: p.lng, day: S.day, from: t0, to: Math.min(0.999, t0 + EVENT_LIFE), done: false };
       break;
@@ -2355,7 +2481,7 @@
     let spot = null, dry = null;
     for (let i = 0; i < 260 && !spot; i++) {
       const a = r() * Math.PI * 2, p = offsetM(S.home, Math.cos(a) * (260 + i * 3), Math.sin(a) * (260 + i * 3)), t = TERRAIN.at(p);
-      if (t === 'acqua' || t === 'strada') continue;
+      if (t === 'acqua' || t === 'strada' || GEN.islandAt(p)) continue;
       if (S.structs.some(s => dist(s, p) < 40) || landmarksNear(p, 120).length) continue;
       dry = dry || p;
       if ([[30, 0], [-30, 0], [0, 30], [0, -30]].some(([x, y]) => TERRAIN.isWater(offsetM(p, x, y)))) spot = p;
@@ -2365,7 +2491,7 @@
     let cave = null, any = null;
     for (let i = 0; i < 260 && !cave; i++) {
       const a = r() * Math.PI * 2, p = offsetM(S.home, Math.cos(a) * (220 + i * 3), Math.sin(a) * (220 + i * 3)), t = TERRAIN.at(p);
-      if (t === 'acqua' || dist(p, spot) < 200) continue;
+      if (t === 'acqua' || GEN.islandAt(p) || dist(p, spot) < 200) continue;
       any = any || p;
       if (t === 'roccia') cave = p;
     }
@@ -2435,18 +2561,19 @@
   }
 
   // ---------- Bussola: casa, capitolo, punti di riferimento e pericoli sul bordo dello schermo ----------
-  let cmpT = 0, cmpLm = null, cmpNext = 0;
+  let cmpT = 0, cmpLm = null, cmpIsl = null, cmpNext = 0;
   const cmpEls = new Map();
   function compassTick() {
     if (performance.now() < cmpNext) return;
     cmpNext = performance.now() + 160;
     const box = $('#cmp'), list = [];
     if (S.tut < TUTORIAL.length || S.opt.compass === false) { box.innerHTML = ''; cmpEls.clear(); return; }
-    if (now() > cmpT) { cmpT = now() + 1500; cmpLm = landmarksNear(S.pos, 700)[0] || null; }
+    if (now() > cmpT) { cmpT = now() + 1500; cmpLm = landmarksNear(S.pos, 700)[0] || null; cmpIsl = canSail() ? GEN.islandsNear(S.pos, 900).find(l => !S.isl[l.id]) || null : null; }
     if (S.structs.length) list.push(['home', S.home, '🏠', 60]);
     if (S.ch && !chLit()) list.push(['ch', chTarget(), '📖', 30]);
     if (cmpLm) list.push(['lm' + (S.found.some(f => f.id === cmpLm.id) ? '' : ' unk'), cmpLm, PIX.sprite('lm_' + cmpLm.look, season), 40]);
-    let w = null, wd = 150;
+    if (cmpIsl) list.push(['isl', cmpIsl, '🏝️', 40]);
+    let w = null, wd = S.up ? 260 : 150;   // dall'alto si vede più lontano
     if (isNight()) for (const x of wolves) { const d = dist(x, S.pos); if (!x.dead && d < wd) { wd = d; w = x; } }
     if (w) list.push(['foe', w, '🐺', 0]);
     const sz = map.getSize(), W2 = sz.x, H2 = sz.y, x0 = 24, x1 = W2 - 24, y0 = 226, y1 = H2 - 212, cx = W2 / 2, cy = H2 / 2;
@@ -2466,7 +2593,7 @@
       b.className = 'c-' + cls;
       if (b._ic !== ic) { b._ic = ic; b.children[0].innerHTML = ic; }
       const txt = d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km';
-      if (b._txt !== txt) { b._txt = txt; b.children[1].textContent = txt; b.setAttribute('aria-label', `${id === 'home' ? 'Casa' : id === 'ch' ? 'Capitolo' : id === 'foe' ? 'Lupi' : 'Punto di riferimento'} a ${txt}`); }
+      if (b._txt !== txt) { b._txt = txt; b.children[1].textContent = txt; b.setAttribute('aria-label', `${id === 'home' ? 'Casa' : id === 'ch' ? 'Capitolo' : id === 'foe' ? 'Lupi' : id === 'isl' ? 'Isola' : 'Punto di riferimento'} a ${txt}`); }
       b.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       b.children[2].style.transform = `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`;
       if (cls === 'foe') delete b.dataset.ll; else b.dataset.ll = `${p.lat},${p.lng}`;
@@ -2602,7 +2729,7 @@
     let best = null, bs = Infinity;
     const range = S.gps ? GPS_RANGE : 25;
     for (const e of ents.values()) {
-      if (!e.marker || isGone(e) || e.remote) continue;
+      if (!e.marker || isGone(e) || e.remote || (S.up && !sameFloor(e))) continue;
       const d = dist(e, S.pos);
       if (d > range) continue;
       let score = d;
@@ -2644,6 +2771,8 @@
       case 'armadio': return '🗄️ Armadio';
       case 'cassa': return '📦 Cassa';
       case 'dispensa': return '🧺 Dispensa';
+      case 'scala': return S.up ? '⬇️ Scendi' : '⬆️ Sali al piano di sopra';
+      case 'cannocchiale': return '🔭 Guarda lontano';
       case 'tavolo': return '🍽️ Mangia a tavola';
       case 'camino': return '🍖 Cucina al camino';
       case 'stalla': return '🐄 Stalla';
@@ -2693,7 +2822,7 @@
     if (T || rel || atHome) {
       tc.hidden = false;
       const g = rel ? Math.hypot(rel.slope.x, rel.slope.y) : 0;
-      tc.textContent = (atHome ? '🏠 In casa · ' : '') + (swimming ? (sailing ? (owns('barca') ? '⛵ In barca' : '🛶 In zattera') : '🏊 Nuoti') : T ? `${T.icon} ${T.name}` : '') +
+      tc.textContent = (S.up ? '🪜 Piano di sopra · ' : atHome ? '🏠 In casa · ' : '') + (swimming ? (sailing ? (owns('barca') ? '⛵ In barca' : '🛶 In zattera') : '🏊 Nuoti') : T ? `${T.icon} ${T.name}` : '') +
         (rel ? ` · ⛰️ ${Math.round(rel.alt)} m${g > 0.15 ? ' · ripido' : g > 0.06 ? ' · pendio' : ''}` : '');
       tc.classList.toggle('warn', swimming && !sailing);
     } else tc.hidden = true;
@@ -2868,11 +2997,11 @@
       refreshCraftNeeds();
     } else if (tab === 'build') {
       const near = S.structs.filter(s => dist(s, S.pos) < 30);
-      body.innerHTML = Object.entries(STRUCTS).filter(([, d]) => !d.npc).map(([k, d]) =>
+      body.innerHTML = (S.up ? '<p class="note">🪜 Sei al piano di sopra: vedi solo quello che si può mettere qui.</p>' : '') + Object.entries(STRUCTS).filter(([k, d]) => !d.npc && (!S.up || UPSTAIRS_OK(k))).map(([k, d]) =>
         `<div class="row"><span class="ic">${art(k) || d.icon}</span><div class="mid"><b>${d.name}</b><div class="desc">${d.desc}</div>` +
         `<div class="cost">${costHtml(costOf(d))}</div></div><button data-build="${k}" ${canPay(costOf(d)) ? '' : 'disabled'}>Costruisci</button></div>`
       ).join('') + (near.length ? '<h3>Strutture qui vicino</h3>' + near.map(s =>
-        `<div class="row small"><span class="ic">${art(s.type) || STRUCTS[s.type].icon}</span><div class="mid">${STRUCTS[s.type].name} · ${Math.round(dist(s, S.pos))} m</div>` +
+        `<div class="row small"><span class="ic">${art(s.type) || STRUCTS[s.type].icon}</span><div class="mid">${STRUCTS[s.type].name}${s.u ? ' (sopra)' : ''} · ${Math.round(dist(s, S.pos))} m</div>` +
         `<button class="ghost" data-demo="${s.id}">Smonta</button></div>`).join('') : '');
     }
   }
@@ -3207,10 +3336,10 @@
     return m;
   }
   // schegge, foglie e scintille quando colpisci
-  const CHIPS = { albero: ['#c99a62', '#8a5a35', '#5f9a4a', '#3f7a38'], pino: ['#c99a62', '#8a5a35', '#2f5a34', '#477a45'], roccia: ['#aeb2ad', '#868a86', '#5f625f'],
+  const CHIPS = { palma: ['#c29a62', '#7a5233', '#7bb850', '#4a8f3e'], nido: ['#c4a060', '#efe9dc'], cristalli: ['#8fdcf0', '#dff8ff', '#4aa3c8'], forziere: ['#e2b33c', '#8a5230'], albero: ['#c99a62', '#8a5a35', '#5f9a4a', '#3f7a38'], pino: ['#c99a62', '#8a5a35', '#2f5a34', '#477a45'], roccia: ['#aeb2ad', '#868a86', '#5f625f'],
     ferro: ['#d07a3a', '#aeb2ad', '#ffd34d'], miniera: ['#d07a3a', '#868a86', '#ffd34d'], grotta: ['#aeb2ad', '#5f625f'], cespuglio: ['#56904a', '#3c6e34', '#5a63d8'],
     erba: ['#7fb85a', '#5a9140'], erbe: ['#7fb85a', '#f4f1e2'], canne: ['#7d8c46', '#6b4527'], fungo: ['#c8402f', '#efe6d2'], rottami: ['#9aa1a6', '#ffd34d', '#8a5a35'] };
-  const TREES = ['albero', 'pino'];
+  const TREES = ['albero', 'pino', 'palma'];
   function burst(e, n, big) {
     const cols = CHIPS[e.type] || ['#d9c9a0', '#a98a5e'];
     let h = '';
@@ -3264,7 +3393,7 @@
 
   // ---------- Cane ----------
   // il cane avvisa quando i lupi sono ancora lontani e ogni tanto trova qualcosa
-  const PET_LOOT = { fitto: [{ fungo: 2 }, { erbe: 1 }, { pelle: 1 }], bosco: [{ fungo: 1 }, { legno: 3 }, { erbe: 1 }], roccia: [{ ferroGrezzo: 1 }, { pietra: 3 }], sabbia: [{ perla: 1 }, { pesce: 1 }],
+  const PET_LOOT = { isola: [{ cocco: 1 }, { perla: 1 }], fitto: [{ fungo: 2 }, { erbe: 1 }, { pelle: 1 }], bosco: [{ fungo: 1 }, { legno: 3 }, { erbe: 1 }], roccia: [{ ferroGrezzo: 1 }, { pietra: 3 }], sabbia: [{ perla: 1 }, { pesce: 1 }],
     palude: [{ erbe: 2 }, { fibra: 4 }], prato: [{ bacche: 3 }, { semeGrano: 1 }, { corda: 1 }], campi: [{ semePatata: 1 }, { grano: 2 }] };
   let petFindT = 150, petBarkT = 0;
   function petFind(pt, dt) {
@@ -3413,7 +3542,7 @@
     const go = (p, label) => `<b>${label}</b><br><button data-go="${p.lat},${p.lng}">🚶 Vai qui</button>`;
     for (const f of S.found) {
       const d = NODES[f.t];
-      if (!d || d.landmark) continue;
+      if (!d || d.landmark || f.t === 'forziere') continue;
       L.marker([f.lat, f.lng], { icon: wmIcon(d.icon) }).bindPopup(go(f, esc(f.n ? `${d.name} · ${f.n}` : d.name))).addTo(wmLayer);
     }
     for (const st of S.structs) {
@@ -3425,8 +3554,14 @@
         .bindPopup(go(st, d.name) + (bed && far ? ` <button class="travel" data-travel="${st.id}">⚡ Viaggia</button><br><small>${travelCost(st).txt}</small>` : '')).addTo(wmLayer);
     }
     // punti di riferimento della zona: quelli mai visti sono solo una sagoma
+    for (const l of GEN.islandsNear(S.pos, 3000)) {
+      const been = !!S.isl[l.id], known = been || S.spot[l.id];
+      if (!known && l.d > 1200) continue;
+      L.marker([l.lat, l.lng], { icon: wmIcon(been ? '🏝️' : '❔', 'isl') })
+        .bindPopup(go(l, known ? esc(l.name) : 'Un\'isola sconosciuta') + (canSail() ? '' : '<br><small>🛶 Serve una zattera</small>')).addTo(wmLayer);
+    }
     for (const l of landmarksNear(S.pos, 3000)) {
-      const seen = S.found.some(f => f.id === l.id);
+      const seen = S.spot[l.id] || S.found.some(f => f.id === l.id);
       L.marker([l.lat, l.lng], { icon: wmIcon(PIX.sprite('lm_' + l.look, season), 'lm' + (seen ? '' : ' unk')) })
         .bindPopup(go(l, seen ? esc(l.name) : 'Qualcosa svetta all\'orizzonte…')).addTo(wmLayer);
     }
@@ -3686,7 +3821,8 @@
         <li><b>Mappa 🗺️:</b> vedi i luoghi scoperti e metti segnaposto. Tocca un segnaposto e premi "Vai qui".</li>
         <li><b>Cane 🐕:</b> se trovi un cane randagio, dagli della carne: ti seguirà e attaccherà i lupi.</li>
         <li><b>Mercante 🧑‍🌾:</b> ogni 3 giorni, dalle 9 alle 18, passa dal tuo campo per fare scambi.</li>
-        <li><b>Mare:</b> con zattera o barca a vela ⛵ raggiungi i relitti ⚓ pieni di tesori.</li>
+        <li><b>Isole:</b> al largo di laghi e mari ci sono isole 🏝️ con palme, nidi, cristalli e un forziere ciascuna. A nuoto non ci arrivi: crea la zattera 🛶 (20 legno e 4 corde), poi cammina verso l'acqua. Al largo trovi anche i relitti ⚓.</li>
+        <li><b>Piano di sopra:</b> in una casa chiusa di almeno 2 quadrati costruisci la scala 🪜. Di sopra metti altri mobili, casse e il cannocchiale 🔭, che scopre isole e luoghi lontani.</li>
         <li><b>Terreno:</b> nei boschi e sulla sabbia vai più piano, sulle strade più veloce, in salita fai fatica. In acqua nuoti (stancante!) o navighi con la zattera 🛶. I lupi non nuotano.</li>
       </ul>`, [['Ok', null, 'primary']]);
   }
@@ -3895,6 +4031,6 @@
   boot();
 
   // per i test
-  window.__shg = { roofs, onBridge, gatherFx, build, get chapter() { return S.ch; }, get outZoom() { return outZoom; }, get map() { return map; }, gridDirty, checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get base() { return baseLayer; }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
+  window.__shg = { useStairs, setFloor, lookFar, wallBlock, stairsOf, placeProblem, get swimM() { return swimM; }, get sailing() { return sailing; }, roofs, onBridge, gatherFx, build, get chapter() { return S.ch; }, get outZoom() { return outZoom; }, get map() { return map; }, gridDirty, checkDaily, evNew, evSync, evLive, get evE() { return evE; }, dailyNew, spoilTick, getSick, diaryAdd, openDiary, fastTravel, useItem, updateVisibility, set rel(v) { rel = v; }, get rel() { return rel; }, spawnWolf, grid, houseAt, get atHome() { return atHome; }, get base() { return baseLayer; }, get placing() { return placing; }, confirmPlace, openTrade, openWorldMap, updateSeason, get season() { return season; }, set season(v) { season = v; }, get pet() { return petE; }, totalLevel, others, get S() { return S; }, siegeNow, ents, wolves, openSheet, capacity, slotsUsed, get fish() { return fish; },
     get terr() { return terr; }, get rel() { return rel; }, get swimming() { return swimming; }, weaponDmg, addXp, equip };
 })();

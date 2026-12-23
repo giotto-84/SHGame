@@ -22,6 +22,7 @@ const PIX = (() => {
     water:  { base: '#3f7fb2', vary: ['#3c7aad', '#4283b6'], wave: ['#6aa7d4', '#2f6b9c'], tuft: [], tufts: 0, dots: [], ndots: 0 },
     path:   { base: '#9a774a', vary: ['#94714a', '#a07d50', '#8c6a42'], tuft: ['#7a5c38', '#b08a58'], tufts: 14, dots: ['#c9a46a'], ndots: 6 },
     snow:   { base: '#e8eef1', vary: ['#e1e8ec', '#eef3f5', '#d8e1e6'], tuft: ['#c2cfd6', '#f8fbfc'], tufts: 10, dots: ['#b9c7cf'], ndots: 4 },
+    isle:   { base: '#7da24a', vary: ['#769b45', '#86ab52', '#6f9340'], tuft: ['#5c8236', '#9cbf62'], tufts: 24, dots: ['#f0ecd8', '#e6785a'], ndots: 6 },
     wet:    { base: '#4d7a4a', vary: ['#4a764a', '#47704a'], tuft: ['#3a6339', '#6a9a5a'], tufts: 24, dots: ['#6aa7d4'], ndots: 8 },
   };
   // le stagioni cambiano i colori
@@ -122,7 +123,7 @@ const PIX = (() => {
 
   // ---------- sprite ----------
   // una griglia di colori diventa un SVG di rettangoli (le righe uguali si uniscono)
-  function toSvg(g, cls = '', extra = '') {
+  function toSvg(g, cls = '', extra = '', under = '') {
     const H = g.length, W = g[0].length;
     let out = '';
     for (let y = 0; y < H; y++) {
@@ -136,7 +137,7 @@ const PIX = (() => {
         x = e;
       }
     }
-    return `<svg class="art pix ${cls}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" aria-hidden="true">${out}${extra}</svg>`;
+    return `<svg class="art pix ${cls}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges" aria-hidden="true">${under}${out}${extra}</svg>`;
   }
   const grid = (w, h) => Array.from({ length: h }, () => Array(w).fill(null));
   const put = (g, x, y, c) => { if (y >= 0 && y < g.length && x >= 0 && x < g[0].length) g[y][x] = c; };
@@ -359,7 +360,7 @@ const PIX = (() => {
     }
     box(11, 8, 11, 11, shade(torso, 0.85)); put(g, 11, 12, skin);
     // gambe (con classi per l'animazione della camminata)
-    const legs = !o.swim;
+    const legs = !o.swim || !!o.raft;
     outline(g, K);
     let extra = '';
     if (legs) {
@@ -369,8 +370,19 @@ const PIX = (() => {
     } else {
       extra = '<rect x="0" y="13" width="16" height="7" fill="#3f7fb2" opacity=".85"/><rect x="2" y="13" width="3" height="1" fill="#a9cbe4"/><rect x="10" y="14" width="3" height="1" fill="#a9cbe4"/>';
     }
-    if (o.raft) extra += `<rect x="1" y="18" width="14" height="2" fill="${o.raft === 'barca' ? '#8a5a35' : '#a06a3c'}"/>`;
-    return toSvg(g, 'pl', extra);
+    const r = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+    let under = '';
+    if (o.raft === 'barca') {
+      // albero e vela dietro, scafo davanti ai piedi
+      under = r(-4, -12, 1, 30, '#5a3b22') + r(-3, -11, 2, 24, '#efe6cf') + r(-1, -8, 3, 21, '#efe6cf') + r(2, -4, 3, 17, '#e2d6b8') + r(5, 1, 3, 12, '#e2d6b8') + r(8, 6, 3, 7, '#d3c49f') + r(-3, 4, 11, 1, '#c8553d') + r(-3, 13, 14, 1, K);
+      extra += r(-9, 15, 34, 1, K) + r(-8, 16, 32, 2, '#a8703f') + r(-7, 18, 30, 2, '#8a5a35') + r(-5, 20, 26, 2, '#6b4527') + r(-3, 22, 22, 1, K) + r(-8, 16, 32, 1, '#c99a62') + r(-9, 23, 34, 1, '#d9eefa');
+    } else if (o.raft) {
+      // zattera: tronchi legati con la corda
+      under = r(-7, 13, 30, 10, K);
+      for (let i = 0; i < 4; i++) under += r(-6, 14 + i * 2, 28, 1, ['#c49158', '#b8834c', '#c49158', '#ab7742'][i]) + r(-6, 15 + i * 2, 28, 1, '#7a5233') + r(-6, 14 + i * 2, 1, 2, '#ddb47c');
+      under += r(-3, 14, 1, 8, '#e6d3a0') + r(18, 14, 1, 8, '#e6d3a0') + r(-8, 23, 32, 1, '#d9eefa');
+    }
+    return toSvg(g, 'pl', extra, under);
   }
 
   // ---------- eventi del giorno ----------
@@ -529,6 +541,88 @@ const PIX = (() => {
     rect(g, 11, 10, 12, 10, K); rect(g, 15, 10, 16, 10, K); rect(g, 11, 13, 16, 16, d);
     rect(g, 5, 18, 7, 27, a); rect(g, 20, 18, 22, 27, d); rect(g, 13, 12, 14, 31, '#8a5a35');
     for (const [x, y] of [[8, 17], [9, 17], [19, 22], [6, 34], [18, 33], [10, 31], [12, 4]]) rect(g, x, y, x + 1, y + 1, '#4f7f3a');
+    outline(g, K);
+    return g;
+  };
+  // ---------- isole ----------
+  S.palma = () => {
+    const g = grid(24, 28), dk = '#2f6a34', md = '#4a8f3e', lt = '#7bb850';
+    shadow(g, 12, 27, 6);
+    for (let y = 9; y <= 26; y++) { const x = 13 - Math.round(Math.sin((26 - y) / 17 * 1.5) * 3); rect(g, x - 1, y, x + 1, y, y % 3 ? '#a5784a' : '#7a5233'); put(g, x + 1, y, '#c29a62'); }
+    const leaf = (dx, dy, n, c) => { for (let i = 0; i < n; i++) { const x = Math.round(10 + dx * i), y = Math.round(8 + dy * i + i * i * 0.075); rect(g, x, y, x + 1, y + 1, c); put(g, x, y + 2, dk); } };
+    leaf(-1, -0.1, 10, md); leaf(1, -0.1, 12, md); leaf(-0.9, -0.8, 9, lt); leaf(0.9, -0.8, 11, lt); leaf(-0.2, -0.75, 7, md); leaf(-0.7, 0.4, 7, dk); leaf(0.8, 0.4, 8, dk);
+    rect(g, 8, 10, 9, 11, '#6b4527'); rect(g, 11, 11, 12, 12, '#8a5a35');
+    outline(g, K);
+    return g;
+  };
+  S.forziere = () => {
+    const g = grid(20, 17), w = '#8a5230', d = '#5e351d', m = '#e2b33c';
+    shadow(g, 10, 16, 8);
+    rect(g, 2, 3, 17, 14, w); rect(g, 3, 2, 16, 2, w); rect(g, 2, 7, 17, 7, d); for (const y of [4, 10, 13]) rect(g, 2, y, 17, y, '#74431f');
+    for (const x of [4, 14]) rect(g, x, 2, x + 1, 14, m);
+    rect(g, 8, 6, 11, 9, m); rect(g, 9, 7, 10, 8, K);
+    outline(g, K);
+    return g;
+  };
+  S.nido = () => {
+    const g = grid(18, 12);
+    shadow(g, 9, 11, 7);
+    rect(g, 2, 5, 15, 8, '#9a7440'); rect(g, 4, 9, 13, 10, '#7a5a30'); rect(g, 4, 4, 13, 5, '#5e4424');
+    for (const [x, y] of [[2, 6], [6, 8], [10, 7], [14, 6], [8, 10]]) rect(g, x, y, x + 1, y, '#c4a060');
+    rect(g, 5, 2, 7, 5, '#efe9dc'); rect(g, 10, 2, 12, 5, '#dfe6e2'); put(g, 6, 3, '#b9a98a'); put(g, 11, 4, '#b9a98a');
+    outline(g, K);
+    return g;
+  };
+  S.cristalli = () => {
+    const g = grid(18, 20), a = '#4aa3c8', b = '#8fdcf0', c = '#dff8ff';
+    shadow(g, 9, 19, 7);
+    const sp = (x, top, w) => { for (let y = top; y <= 17; y++) { const r = Math.min(w, y - top); rect(g, x - r, y, x + r, y, a); rect(g, x, y, x + r, y, b); } put(g, x, top + 2, c); put(g, x, top + 3, c); };
+    sp(5, 8, 2); sp(13, 6, 2); sp(9, 1, 3);
+    rect(g, 2, 16, 15, 18, '#7d827e'); rect(g, 4, 16, 7, 16, '#a5aaa5');
+    outline(g, K);
+    return g;
+  };
+  S.granchio = () => {
+    const g = grid(18, 12), c = '#d2553a', d = '#9a3624';
+    shadow(g, 9, 11, 6);
+    rect(g, 5, 4, 12, 8, c); rect(g, 6, 3, 11, 3, c); rect(g, 5, 8, 12, 8, d); rect(g, 6, 4, 8, 4, '#ee8a6a');
+    rect(g, 1, 2, 3, 4, c); rect(g, 14, 2, 16, 4, c); put(g, 2, 1, d); put(g, 15, 1, d); put(g, 4, 5, d); put(g, 13, 5, d);
+    for (const x of [3, 4, 13, 14]) rect(g, x, 8, x, 10, d);
+    put(g, 7, 2, K); put(g, 10, 2, K);
+    outline(g, K);
+    return g;
+  };
+  S.cocco = () => {
+    const g = grid(15, 14);
+    blob(g, 7, 7, 5, ['#5a3820', '#7d522f', '#a5784a'], 61);
+    rect(g, 4, 5, 10, 8, '#f6f1e4'); rect(g, 5, 6, 9, 7, '#d8eef0');
+    outline(g, K);
+    return g;
+  };
+  S.scala = () => {
+    const g = grid(18, 26);
+    shadow(g, 9, 25, 7);
+    rect(g, 1, 1, 16, 9, '#2a1d14'); rect(g, 1, 1, 16, 1, '#c99a62');
+    for (let i = 0; i < 8; i++) { const y = 24 - i * 3; rect(g, 3, y - 1, 14, y - 1, '#ddb47c'); rect(g, 3, y, 14, y + 1, i % 2 ? '#a0703f' : '#8f6236'); }
+    rect(g, 1, 2, 2, 24, '#6b4527'); rect(g, 15, 2, 16, 24, '#6b4527');
+    outline(g, K);
+    return g;
+  };
+  // la stessa scala vista dal piano di sopra: un'apertura nel pavimento con il parapetto
+  S.scalaGiu = () => {
+    const g = grid(22, 18);
+    rect(g, 2, 4, 19, 16, '#1d140e');
+    for (let i = 0; i < 4; i++) { rect(g, 5, 5 + i * 3, 16, 5 + i * 3, ['#5a3d24', '#7a5533', '#a0703f', '#ddb47c'][i]); rect(g, 5, 6 + i * 3, 16, 6 + i * 3, ['#3a2717', '#4f3620', '#6b4527', '#8f6236'][i]); }
+    rect(g, 1, 1, 20, 2, '#a0703f'); rect(g, 1, 3, 2, 16, '#7a5233'); rect(g, 19, 3, 20, 16, '#7a5233'); for (const x of [6, 11, 16]) rect(g, x, 2, x, 5, '#7a5233');
+    outline(g, K);
+    return g;
+  };
+  S.cannocchiale = () => {
+    const g = grid(18, 22);
+    shadow(g, 9, 21, 7);
+    for (let i = 0; i < 10; i++) { put(g, 9 - Math.round(i * 0.5), 11 + i, '#7a5233'); put(g, 9 + Math.round(i * 0.5), 11 + i, '#7a5233'); put(g, 9, 11 + i, '#5a3b22'); }
+    for (let i = 0; i < 13; i++) { const y = 11 - Math.round(i * 0.6), w = i > 8 ? 2 : 1; rect(g, 2 + i, y - w, 2 + i, y + w, i === 4 || i === 9 ? '#8a6a1e' : '#d9a93a'); }
+    rect(g, 15, 1, 15, 6, '#8fdcf0');
     outline(g, K);
     return g;
   };

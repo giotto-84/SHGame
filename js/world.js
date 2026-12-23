@@ -62,6 +62,7 @@ const BIOME = {
   sabbia:  { n: [1, 2], w: { roccia: 40, erba: 30, cespuglio: 30 }, a: {}, pa: 0 },
   roccia:  { n: [3, 5], w: { roccia: 50, ferro: 28, pino: 12, erbe: 10 }, a: { orso: 1, cinghiale: 1 }, pa: 0.08 },
   ghiaccio:{ n: [1, 2], w: { roccia: 50, ferro: 30, pino: 20 }, a: {}, pa: 0 },
+  isola:   { n: [0, 1], w: { erba: 60, cespuglio: 40 }, a: { granchio: 1 }, pa: 0 },
   strada:  { n: [0, 1], w: { erba: 50, cespuglio: 50 }, a: {}, pa: 0 },
 };
 // Punti di riferimento: uno ogni ~800 m, grandi e tutti diversi, per orientarsi senza mappa
@@ -84,7 +85,7 @@ function landmarkAt(lx, ly) {
     const cx = lx * LM + Math.floor(r() * LM), cy = ly * LM + Math.floor(r() * LM);
     const p = { lat: (cy + 0.2 + r() * 0.6) * CELL, lng: (cx + 0.2 + r() * 0.6) * CELL };
     const t = GEN.at(p);
-    if (!BIOME[t] || t === 'strada') continue;
+    if (!BIOME[t] || t === 'strada' || GEN.islandAt(p)) continue;
     const shore = [[45, 0], [-45, 0], [0, 45], [0, -45]].some(([x, y]) => GEN.at(offsetM(p, x, y)) === 'acqua');
     const kinds = shore ? ['faro'] : t === 'fitto' || t === 'bosco' ? ['quercia', 'torre', 'statua'] : t === 'campi' ? ['mulino'] : t === 'roccia' || t === 'ghiaccio' ? ['torre', 'statua', 'cerchio'] : ['mulino', 'cerchio', 'quercia', 'torre'];
     const look = kinds[Math.floor(r() * kinds.length)], names = LANDMARKS[look];
@@ -143,6 +144,35 @@ function genCell(cx, cy) {
       out.push({ id: `c${cx}_${cy}_w${k}`, kind: 'node', type: 'sorgente', lat: p.lat, lng: p.lng });
       break;
     }
+  }
+  // isole: quello che c'è sopra dipende dal tipo (l'isola appartiene alla cella del suo centro)
+  const mid = at(0.5, 0.5);
+  for (const l of GEN.islandsNear(mid, 150)) {
+    if (Math.floor(l.lng / CELL) !== cx || Math.floor(l.lat / CELL) !== cy) continue;
+    const q = rng(hash(cx, cy, 4242));
+    let n = 0;
+    const put = (kind, type, rMin, rMax, extra = {}) => {
+      for (let k = 0; k < 12; k++) {
+        const a = q() * Math.PI * 2, rr = (rMin + q() * (rMax - rMin)) * l.rad, p = offsetM(l, Math.cos(a) * rr, Math.sin(a) * rr);
+        if (GEN.at(p) === 'acqua' || out.some(e => dist(e, p) < 7)) continue;
+        out.push({ id: `${l.id}_${n++}`, kind, type, lat: p.lat, lng: p.lng, wet: false, ...extra });
+        return;
+      }
+    };
+    put('node', 'forziere', 0, 0.35);
+    const many = (c, ...a) => { for (let i = 0; i < c; i++) put(...a); };
+    if (l.kind === 'palme') many(l.rad > 20 ? 5 : 3, 'node', 'palma', 0.45, 0.85);
+    if (l.kind === 'gabbiani') { many(l.rad > 20 ? 4 : 2, 'node', 'nido', 0.35, 0.8); many(l.rad > 20 ? 2 : 1, 'node', 'palma', 0.5, 0.85); }
+    if (l.kind === 'cristalli') { many(l.rad > 20 ? 3 : 2, 'node', 'cristalli', 0.35, 0.75); many(2, 'node', 'ferro', 0.4, 0.8); many(1, 'node', 'palma', 0.6, 0.85); }
+    if (l.kind === 'pirata') { many(1, 'node', 'rovine', 0.4, 0.7); many(l.rad > 20 ? 3 : 1, 'node', 'palma', 0.45, 0.85); many(1, 'node', 'cristalli', 0.4, 0.7); }
+    many(2, 'node', 'erba', 0.2, 0.7);
+    many(2, 'animal', 'granchio', 0.4, 0.8);
+  }
+  // relitti: solo in acqua alta, lontano dalla riva
+  const wr = rng(hash(cx, cy, 9090));
+  if (wr() < 0.3) {
+    const p = at(0.2 + wr() * 0.6, 0.2 + wr() * 0.6);
+    if (GEN.deep(p) && [[28, 0], [-28, 0], [0, 28], [0, -28]].every(([x, y]) => terr(offsetM(p, x, y)) === 'acqua')) out.push({ id: `c${cx}_${cy}_r`, kind: 'node', type: 'relitto', lat: p.lat, lng: p.lng, wet: false });
   }
   const lm = landmarkAt(Math.floor(cx / LM), Math.floor(cy / LM));
   if (lm && lm.cx === cx && lm.cy === cy) out.push({ id: lm.id, kind: 'node', type: 'meraviglia', look: lm.look, name: lm.name, lat: lm.lat, lng: lm.lng });

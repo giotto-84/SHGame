@@ -1,6 +1,6 @@
 # Novità di SHGame
 
-Versione attuale: **0.17.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
+Versione attuale: **0.18.0 beta**. Il numero si vede nella schermata iniziale e nel menu ☰ del gioco.
 
 ## Verso la versione 1.0
 
@@ -11,6 +11,17 @@ Versione attuale: **0.17.0 beta**. Il numero si vede nella schermata iniziale e 
 - ⏳ Online attivo per tutti (server configurato)
 - ⏳ Villaggio condiviso e scambi tra giocatori
 - ⏳ Versione 1.0: niente più azzeramenti dei salvataggi
+
+## 0.18.0 · Isole e piano di sopra
+
+- Piano di sopra: in una casa chiusa di almeno 2 quadrati costruisci la scala 🪜 e sali. Hai un altro piano grande come la casa per mobili, casse e letto, e da fuori la casa si vede più alta
+- Cannocchiale 🔭: va al piano di sopra e una volta al giorno segna sulla mappa un’isola e un punto di riferimento
+- Isole 🏝️ al largo di laghi e mari: palme con cocco, nidi di gabbiano, cristalli, granchi e un forziere su ognuna
+- La zattera ora serve: in acqua alta la corrente ti ferma se nuoti. I fiumi si attraversano ancora a nuoto
+- Zattera e barca a vela disegnate da capo, con la scia sull’acqua
+- Sulle isole di notte i lupi non arrivano. Durante gli assedi invece sbarcano sulla spiaggia
+- In acqua alta tornano i relitti ⚓ da esplorare
+- Tre missioni nuove, nuove voci del diario e la bussola che indica l’isola più vicina quando hai una barca
 
 ## 0.17.0 · Un mondo da scoprire
 

@@ -707,3 +707,15 @@ body[data-hint=craft] #bar [data-open=craft], body[data-hint=build] #bar [data-o
 .toast { font-size: 13px; padding: 6px 12px; line-height: 1.25; }
 #toasts { top: calc(var(--safe-t) + 170px); gap: 4px; }
 body:has(#evchip:not([hidden])) #toasts { top: calc(var(--safe-t) + 210px); }
+
+/* ---- piano di sopra ---- */
+#map .genmap { transition: filter .3s; }
+body.upstairs #map .genmap { filter: brightness(.45) saturate(.6); }
+body.upstairs #map .ent:not(.upent) { opacity: .28; }
+body.upstairs #map .roof { filter: brightness(.6); }
+/* ---- zattera e isole ---- */
+.wake i { position: absolute; left: 0; top: 0; width: 12px; height: 3px; margin: -2px 0 0 -10px; background: #d9eefa; animation: wake 1.2s linear forwards; }
+.wake i + i { margin-left: 2px; margin-top: 3px; width: 8px; }
+@keyframes wake { from { opacity: .8; } to { transform: scaleX(2.4); opacity: 0; } }
+.wm-ic.isl span { background: rgba(217,238,250,.95); }
+#cmp .c-isl { background: #cfeaf7; }

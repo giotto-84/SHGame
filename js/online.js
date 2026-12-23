@@ -136,7 +136,7 @@ const ONLINE = (() => {
 
   // ---- strutture condivise ----
   async function shareStruct(s) {
-    if (!user) return;
+    if (!user || s.u) return;   // il piano di sopra resta privato
     await sb.from('structures').insert({ local_id: s.id, type: s.type, lat: s.lat, lng: s.lng });
   }
   async function unshareStruct(s) {
@@ -146,7 +146,7 @@ const ONLINE = (() => {
   async function syncStructs(list) {
     // carica sul server le strutture costruite prima di accedere
     if (!user || !list.length) return;
-    await sb.from('structures').upsert(list.map(s => ({ owner: user.id, local_id: s.id, type: s.type, lat: s.lat, lng: s.lng })),
+    await sb.from('structures').upsert(list.filter(s => !s.u).map(s => ({ owner: user.id, local_id: s.id, type: s.type, lat: s.lat, lng: s.lng })),
       { onConflict: 'owner,local_id', ignoreDuplicates: true });
   }
   async function areaStructs(p) {

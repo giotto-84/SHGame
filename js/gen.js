@@ -40,8 +40,57 @@ const GEN = (() => {
     for (const k of keep) { const du = k.u - u, dv = k.v - v; if (du > 60 || du < -60 || dv > 60 || dv < -60) continue; d = Math.min(d, Math.hypot(du, dv) * 34 / k.r); }
     return d;
   };
-  function sample(u, v) {
+  // ---------- isole ----------
+  // al massimo una ogni 420 m, solo dove l'acqua è larga: lontane dalla riva, ci si arriva in barca.
+  // Nascono soltanto dove c'era acqua, quindi la terra già esistente non cambia mai.
+  const ISL = 420, islands = new Map();
+  const ISLES = {
+    palme:     { k: 'isle', names: ['Isola delle Palme', 'Atollo del Sole', 'Isola del Cocco'] },
+    gabbiani:  { k: 'isle', names: ['Isola dei Gabbiani', 'Scoglio dei Nidi', 'Isola del Vento'] },
+    cristalli: { k: 'rock', names: ['Isola di Cristallo', 'Scoglio Lucente', 'Isola delle Gemme'] },
+    pirata:    { k: 'isle', names: ['Isola del Pirata', 'Baia del Forziere', 'Isola Perduta'] },
+  };
+  function islandCell(i, j) {
+    const key = i + ',' + j;
+    if (islands.has(key)) return islands.get(key);
+    let out = null;
+    for (let n = 0; n < 24 && !out; n++) {
+      const cu = (i + 0.5 + h2(i * 7 + n, j, SEED + 61) * 0.38) * ISL, cv = (j + 0.5 + h2(i, j * 7 + n, SEED + 62) * 0.38) * ISL;
+      const wet = r => { for (let a = 0; a < 12; a++) if (sample0(cu + Math.cos(a * 0.5236) * r, cv + Math.sin(a * 0.5236) * r).t !== 'acqua') return false; return true; };
+      if (sample0(cu, cv).e > -0.3 || !wet(30) || !wet(48) || !wet(62)) continue;
+      const rad = !wet(76) ? 18 : wet(96) ? 36 : wet(86) ? 30 : 24;
+      const ks = Object.keys(ISLES), kind = ks[Math.floor((h2(i, j, SEED + 63) + 1) / 2 * ks.length) % ks.length], names = ISLES[kind].names;
+      const lat = cv / M;
+      out = { id: `is${i}_${j}`, u: cu, v: cv, rad, kind, name: names[Math.floor((h2(i, j, SEED + 64) + 1) / 2 * names.length) % names.length], lat, lng: cu / (M * Math.cos(lat * Math.PI / 180)) };
+    }
+    if (islands.size > 3000) islands.clear();
+    islands.set(key, out);
+    return out;
+  }
+  function islandUV(u, v) {
+    const l = islandCell(Math.floor(u / ISL), Math.floor(v / ISL));
+    if (!l) return null;
+    const d = Math.hypot(u - l.u, v - l.v);
+    return d < l.rad + 8 ? { l, d: d + fbm(u / 14, v / 14, 2, SEED + 65) * 7 } : null;
+  }
+  // l'isola su cui si trova un punto (o null)
+  function islandAt(p) {
+    const { u, v } = toM(p), h = islandUV(u, v);
+    return h && h.d < h.l.rad && sample0(u, v).t === 'acqua' ? h.l : null;
+  }
+  function islandsNear(p, range) {
+    const { u, v } = toM(p), out = [], n = Math.ceil(range / ISL), ci = Math.floor(u / ISL), cj = Math.floor(v / ISL);
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const l = islandCell(ci + i, cj + j); if (!l) continue; const d = Math.hypot(l.u - u, l.v - v); if (d <= range) out.push({ ...l, d }); }
+    return out.sort((a, b) => a.d - b.d);
+  }
+  // acqua alta: laghi e mare, non i fiumi
+  const deep = p => { const { u, v } = toM(p), r = sample0(u, v); return r.t === 'acqua' && r.e < -0.3; };
+  function sample(u, v, far) {
     const r = sample0(u, v);
+    if (r.t === 'acqua' && !far) {
+      const h = islandUV(u, v);
+      if (h && h.d < h.l.rad) return h.d > h.l.rad - 8 ? { t: 'sabbia', k: 'sand', e: -0.2 } : { t: 'isola', k: ISLES[h.l.kind].k, e: -0.2 };
+    }
     if (keep.length && (r.t === 'acqua' || r.t === 'sabbia')) {
       const d = keepDist(u, v) + fbm(u / 15, v / 15, 1, SEED + 44) * 8;
       if (d < 34) return { t: 'prato', k: 'grass', e: Math.max(r.e, -0.2) };
@@ -99,10 +148,11 @@ const GEN = (() => {
   // il punto di terra più vicino (per non nascere in un lago)
   // il punto più vicino con un terreno adatto (per non nascere in un lago o nel fitto del bosco)
   function findLand(p, ok = t => t !== 'acqua') {
-    if (ok(at(p))) return p;
+    const good = q => ok(at(q)) && !islandAt(q);   // mai su un'isola: senza zattera si resterebbe bloccati
+    if (good(p)) return p;
     for (let r = 20; r < 3000; r += 20) for (let a = 0; a < 16; a++) {
       const q = { lat: p.lat + Math.sin(a / 16 * 6.283) * r / M, lng: p.lng + Math.cos(a / 16 * 6.283) * r / (M * Math.cos(p.lat * Math.PI / 180)) };
-      if (ok(at(q))) return q;
+      if (good(q)) return q;
     }
     return p;
   }
@@ -130,7 +180,7 @@ const GEN = (() => {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const p = tile2ll(ox + (i - 1) * B + B / 2, oy + (j - 1) * B + B / 2, coords.z);
       const { u, v } = toM(p);
-      cls[j * N + i] = sample(u, v);
+      cls[j * N + i] = sample(u, v, coords.z < 13);
     }
     const S = 48;
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
@@ -191,5 +241,5 @@ const GEN = (() => {
     });
     return new Lyr({ maxZoom: 19, minZoom: 3, keepBuffer: 3, updateWhenZooming: false, attribution: 'Mondo generato da SHGame', className: 'genmap' });
   }
-  return { setKeep, at, relief, findLand, findSpawn, layer, sample, toM, fbm, h2, B, _cache: cache };
+  return { islandAt, islandsNear, deep, setKeep, at, relief, findLand, findSpawn, layer, sample, toM, fbm, h2, B, _cache: cache };
 })();

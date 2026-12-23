@@ -58,6 +58,7 @@ const ITEMS = {
   carneSecca:   { name: 'Carne essiccata',  icon: '🥓', use: { food: 22 }, verb: 'Mangia' },
   formaggio:    { name: 'Formaggio',        icon: '🧀', use: { food: 30, hp: 3 }, verb: 'Mangia' },
   latte:        { name: 'Latte',            icon: '🥛', use: { water: 20, food: 10 }, verb: 'Bevi' },
+  cocco:        { name: 'Cocco',            icon: '🥥', use: { food: 10, water: 18 }, verb: 'Mangia' },
   fungo:        { name: 'Funghi',           icon: '🍄', use: { food: 6 }, verb: 'Mangia' },
   zuppaFunghi:  { name: 'Zuppa di funghi',  icon: '🥣', use: { food: 38, water: 15, hp: 8 }, verb: 'Mangia' },
   marcio:       { name: 'Cibo andato a male', icon: '🤢', use: { food: 4, hp: -8 }, verb: 'Mangia' },
@@ -123,6 +124,7 @@ const REPAIR = {
 // quale attrezzo si usa per cosa (il migliore che hai)
 const TOOL_FOR = {
   albero: ['asciaFerro', 'ascia'], pino: ['asciaFerro', 'ascia'],
+  palma: ['asciaFerro', 'ascia'], cristalli: ['picconeFerro', 'piccone'],
   roccia: ['picconeFerro', 'piccone'], ferro: ['picconeFerro', 'piccone'], rottami: ['picconeFerro', 'piccone'],
   attacco: ['spadaFerro', 'lancia'], pesca: ['canna'],
 };
@@ -186,6 +188,26 @@ const NODES = {
     name: 'Funghi', icon: '🍄', respawn: 260,
     gather() { return { items: { fungo: 2 }, time: 0.8 }; },
   },
+  palma: {
+    name: 'Palma', icon: '🌴', respawn: 300,
+    gather(inv) { return { items: { cocco: 2, legno: inv.asciaFerro ? 4 : inv.ascia ? 3 : 1 }, time: inv.ascia || inv.asciaFerro ? 1.2 : 1.8 }; },
+  },
+  nido: {
+    name: 'Nido di gabbiano', icon: '🪺', respawn: 500,
+    gather() { return { items: { uovo: 2 }, time: 0.8 }; },
+  },
+  cristalli: {
+    name: 'Cristalli', icon: '💎', respawn: 1800,
+    gather(inv) {
+      if (!inv.piccone && !inv.picconeFerro) return { error: 'Serve un piccone ⛏️ per staccare i cristalli' };
+      return { items: { cristallo: 1, pietra: 2 }, time: inv.picconeFerro ? 1.6 : 2.6 };
+    },
+  },
+  // uno per isola: è il premio per chi ci arriva
+  forziere: {
+    name: 'Forziere', icon: '🧰', cls: 'poi', respawn: 172800, explore: true,
+    gather() { return { items: rollLoot([['oro', 3, 1], ['perla', 2, 0.8], ['lingotto', 3, 0.7], ['cristallo', 1, 0.5], ['cimelio', 1, 0.35], ['medicina', 1, 0.4]]), time: 3 }; },
+  },
   miniera: {
     name: 'Miniera abbandonata', icon: '⛏️', cls: 'poi', respawn: 700, explore: true,
     gather(inv) {
@@ -245,6 +267,7 @@ const ANIMALS = {
   pecora: { name: 'Pecora', icon: '🐑', hp: 30, speed: 3.4, dmg: 0, drops: { carne: 2, lana: 3 }, catchable: 1, shy: true, shyRange: 5, respawn: 480 },
   cane: { name: 'Cane randagio', icon: '🐕', hp: 30, speed: 5, dmg: 0, drops: {}, tame: true, respawn: 1800 },
   rana: { name: 'Rana', icon: '🐸', hp: 3, speed: 3.4, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, respawn: 240 },
+  granchio: { name: 'Granchio', icon: '🦀', hp: 14, speed: 2.6, dmg: 4, drops: { carne: 1 }, respawn: 420 },
   gallina: { name: 'Gallina', icon: '🐔', hp: 4, speed: 3.2, dmg: 0, drops: { carne: 1 }, shy: true, shyRange: 6, catchable: true, respawn: 300 },
 };
 
@@ -309,7 +332,7 @@ const CROPS = {
 };
 // Il cibo fresco va a male: secondi di vita media nello zaino (nella cassa dura il doppio)
 const SPOIL = {
-  carne: 900, pesce: 700, latte: 1200, uovo: 1500, bacche: 1800, mela: 2400, patata: 3600,
+  cocco: 5400, carne: 900, pesce: 700, latte: 1200, uovo: 1500, bacche: 1800, mela: 2400, patata: 3600,
   carneCotta: 2400, pesceCotto: 2400, frittata: 1800, stufato: 2400, zuppa: 2400, pane: 3600, tortaMele: 3000,
 };
 // Rischio di ammalarsi
@@ -335,6 +358,8 @@ const STRUCTS = {
   camino:  { name: 'Camino', icon: '🔥', cost: { pietra: 14, legno: 4 }, home: true, desc: 'Cucina come un falò, non si spegne con la pioggia e a volte raddoppia il piatto.' },
   dispensa:{ name: 'Dispensa', icon: '🧺', cost: { legno: 10, fibra: 4 }, store: 12, home: true, desc: 'Conserva cibo (12 spazi): qui dura quattro volte di più.' },
   tappeto: { name: 'Tappeto', icon: '🧶', cost: { lana: 3, fibra: 4 }, home: true, rug: true, desc: 'Morbido sotto i piedi: rende la casa più accogliente.' },
+  scala:   { name: 'Scala', icon: '🪜', cost: { legno: 24, lingotto: 2 }, home: true, desc: 'Apre il piano di sopra: altro spazio per mobili e casse, grande come la casa. Serve una casa chiusa di almeno 2 quadrati.' },
+  cannocchiale: { name: 'Cannocchiale', icon: '🔭', cost: { legno: 8, lingotto: 2, cristallo: 1 }, home: true, upOnly: true, desc: 'Va al piano di sopra. Una volta al giorno scopre sulla mappa un\'isola e un punto di riferimento.' },
   finestra:{ name: 'Finestra', icon: '🪟', cost: { legno: 6, fibra: 2 }, hp: 90, wall: true, repair: { legno: 2 }, desc: 'Un muro con la finestra: fa luce e rende la casa più accogliente, ma è meno robusta.' },
   ponte:   { name: 'Ponte', icon: '🌉', cost: { legno: 6 }, bridge: true, desc: 'Un pezzo di passerella sull\'acqua. Parti dalla riva e aggiungi pezzi fino all\'altra sponda.' },
   porta:   { name: 'Porta', icon: '🚪', cost: { legno: 6, lingotto: 1 }, hp: 160, wall: true, repair: { legno: 2 }, desc: 'Sul bordo del pavimento. Tu passi, gli animali no; toccala per spalancarla o chiuderla.' },
@@ -416,6 +441,9 @@ const QUESTS = [
   { id: 'letto', t: 'Costruisci un letto e un pavimento', n: 2, p: c => Math.min(1, c.build.letto || 0) + Math.min(1, c.build.pavimento || 0), r: { lana: 3 } },
   { id: 'tingi', t: 'Tingi un vestito con una tintura', n: 1, p: c => c.dyed || 0, r: { tintaBlu: 1 } },
   { id: 'casa', t: 'Costruisci una casa: pavimento chiuso da muri e una porta 🏠', n: 1, p: c => c.houses || 0, r: { lingotto: 2, lana: 2 } },
+  { id: 'isola', t: 'Raggiungi un\'isola con la zattera 🏝️', n: 1, p: c => c.isles || 0, r: { oro: 1, corda: 3 } },
+  { id: 'scala', t: 'Costruisci una scala e apri il piano di sopra 🪜', n: 1, p: c => c.build.scala || 0, r: { lana: 3, cristallo: 1 } },
+  { id: 'isole4', t: 'Scopri 4 isole diverse 🧭', n: 4, p: c => c.isles || 0, r: { cimelio: 1, oro: 3 } },
   { id: 'diario', t: 'Scopri 25 voci del diario 📖', n: 25, p: (c, S) => Object.keys(S.diary || {}).length, r: { cimelio: 1, oro: 1 } },
 ];
 
@@ -461,9 +489,9 @@ for (const k in EVENTS) STRUCTS['ev_' + k] = { name: EVENTS[k].name, icon: EVENT
 
 // Diario dell'esploratore: cosa si può scoprire, e il premio per ogni sezione completata
 const DIARY = [
-  { id: 'a', name: 'Animali', icon: '🐾', keys: ['coniglio', 'cinghiale', 'cervo', 'gallina', 'rana', 'mucca', 'pecora', 'cane', 'lupo', 'capobranco', 'orso'], reward: { pelle: 6, lingotto: 2 } },
-  { id: 'n', name: 'Natura', icon: '🌳', keys: ['albero', 'pino', 'roccia', 'ferro', 'cespuglio', 'erba', 'erbe', 'sorgente', 'canne', 'fungo'], reward: { semeMelo: 2, erbe: 4 } },
-  { id: 'l', name: 'Luoghi', icon: '🗺️', keys: ['fontanella', 'rovine', 'magazzino', 'farmacia', 'rottami', 'grotta', 'miniera', 'relitto', 'meraviglia'], reward: { oro: 2, medicina: 2 } },
+  { id: 'a', name: 'Animali', icon: '🐾', keys: ['coniglio', 'cinghiale', 'cervo', 'gallina', 'rana', 'mucca', 'pecora', 'granchio', 'cane', 'lupo', 'capobranco', 'orso'], reward: { pelle: 6, lingotto: 2 } },
+  { id: 'n', name: 'Natura', icon: '🌳', keys: ['albero', 'pino', 'roccia', 'ferro', 'cespuglio', 'erba', 'erbe', 'sorgente', 'canne', 'fungo', 'palma', 'nido', 'cristalli'], reward: { semeMelo: 2, erbe: 4 } },
+  { id: 'l', name: 'Luoghi', icon: '🗺️', keys: ['fontanella', 'rovine', 'magazzino', 'farmacia', 'rottami', 'grotta', 'miniera', 'relitto', 'forziere', 'meraviglia'], reward: { oro: 2, medicina: 2 } },
   { id: 'c', name: 'Raccolti', icon: '🧺', keys: ['bacche', 'grano', 'patata', 'melo'], reward: { tortaMele: 2 } },
   { id: 'e', name: 'Eventi', icon: '📍', keys: ['ev_carico', 'ev_viandante', 'ev_meteorite', 'ev_alveare'], reward: { oro: 2, lingotto: 2 } },
   { id: 'f', name: 'Cucina', icon: '🍳', keys: ['carneCotta', 'pesceCotto', 'frittata', 'stufato', 'pane', 'patataCotta', 'zuppa', 'marmellata', 'carneSecca', 'formaggio', 'tortaMele', 'tisana'], reward: { anello: 1 } },
@@ -541,7 +569,7 @@ const PERKS = [
 // quale abilità migliora raccogliendo cosa
 const GATHER_SKILL = {
   albero: 'legno', pino: 'legno', roccia: 'scavo', ferro: 'scavo', rottami: 'scavo',
-  canne: 'raccolta', fungo: 'raccolta', miniera: 'scavo', erba: 'raccolta', cespuglio: 'raccolta', erbe: 'raccolta', rovine: 'vita', relitto: 'vita', grotta: 'scavo', meraviglia: 'vita', magazzino: 'vita', farmacia: 'vita',
+  palma: 'legno', nido: 'raccolta', cristalli: 'scavo', forziere: 'vita', canne: 'raccolta', fungo: 'raccolta', miniera: 'scavo', erba: 'raccolta', cespuglio: 'raccolta', erbe: 'raccolta', rovine: 'vita', relitto: 'vita', grotta: 'scavo', meraviglia: 'vita', magazzino: 'vita', farmacia: 'vita',
 };
 
 // Terreno: effetti sul movimento
@@ -549,6 +577,7 @@ const TERRAINS = {
   acqua:   { name: 'Acqua', icon: '🌊', speed: 0.4 },
   bosco:   { name: 'Bosco', icon: '🌲', speed: 0.85 },
   fitto:   { name: 'Bosco fitto', icon: '🌲', speed: 0.72 },
+  isola:   { name: 'Isola', icon: '🏝️', speed: 1 },
   palude:  { name: 'Palude', icon: '🐸', speed: 0.65 },
   prato:   { name: 'Prato', icon: '🌾', speed: 1 },
   sabbia:  { name: 'Spiaggia', icon: '🏖️', speed: 0.8, thirst: 1.2 },
@@ -562,8 +591,18 @@ const TERRAINS = {
 
 // ---------------------------------------------------------------------
 // Versione del gioco e novità
-const GAME_VERSION = '0.17.0';
+const GAME_VERSION = '0.18.0';
 const CHANGELOG = [
+  { v: '0.18.0', t: 'Isole e piano di sopra', items: [
+    'Piano di sopra: in una casa chiusa di almeno 2 quadrati costruisci la scala 🪜 e sali. Hai un altro piano grande come la casa per mobili, casse e letto, e da fuori la casa si vede più alta',
+    'Cannocchiale 🔭: va al piano di sopra e una volta al giorno segna sulla mappa un’isola e un punto di riferimento',
+    'Isole 🏝️ al largo di laghi e mari: palme con cocco, nidi di gabbiano, cristalli, granchi e un forziere su ognuna',
+    'La zattera ora serve: in acqua alta la corrente ti ferma se nuoti. I fiumi si attraversano ancora a nuoto',
+    'Zattera e barca a vela disegnate da capo, con la scia sull’acqua',
+    'Sulle isole di notte i lupi non arrivano. Durante gli assedi invece sbarcano sulla spiaggia',
+    'In acqua alta tornano i relitti ⚓ da esplorare',
+    'Tre missioni nuove, nuove voci del diario e la bussola che indica l’isola più vicina quando hai una barca',
+  ] },
   { v: '0.17.0', t: 'Un mondo da scoprire', items: [
     'Nuovi territori: bosco fitto e buio (tanto legno e funghi, ma lupi anche di giorno), palude con canne e rane, colline rocciose con miniere di ferro',
     'Punti di riferimento da scoprire: torri, mulini, querce secolari, cerchi di pietre, statue e fari. Restano sulla mappa e ti aiutano a orientarti',
